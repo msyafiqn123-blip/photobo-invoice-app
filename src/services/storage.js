@@ -166,65 +166,104 @@ export const normalizeInvoicePayments = (inv) => {
   };
 };
 
-export const INITIAL_SAMPLE_INVOICES = [
-  {
-    id: 'inv-nova-yogi-01',
-    invoiceCode: 'INV 01.09/X/01/26',
-    invoiceDate: '2026-11-07',
-    docType: 'TAGIHAN_DP',
-    stageCode: '01',
-    sequenceNumber: '09',
-    packageCode: 'X',
-    client: {
-      name: 'NOVA/YOGI',
-      phone: '087736883306',
-      location: 'Bale dan Resto Panghegar Purwakarta',
-    },
-    event: {
-      date: '2026-12-19',
-      timeStart: '12.15',
-      timeEnd: '14.15',
-      durationHours: 2,
-      printType: 'Unlimited 2R',
-      packageName: 'Photobooth 2 Jam 2R',
-    },
-    items: [
-      {
-        id: 'item-1',
-        description: 'Photobooth 2 Jam 2R\nUnlimited 2R\n19 Desember 2026\n12.15 - 14.15',
-        price: 1600000,
-        paymentType: 'DOWN PAYMENT',
-        amountPaid: 260000,
-      },
-      {
-        id: 'item-2',
-        description: 'Promo Diskon Booking\ns.d. 31 Desember 2026',
-        price: 300000,
-        paymentType: 'DISCOUNT',
-        amountPaid: -300000,
-      },
-    ],
-    summary: {
-      totalPackagePrice: 1600000,
-      totalAdditionals: 0,
-      totalDiscounts: 300000,
-      grandTotal: 1300000,
-      downPaymentPaid: 260000,
-      totalPaidSoFar: 260000,
-      remainingBalance: 1040000,
-    },
-    paymentMethod: 'BCA TRANSFER',
-    accountNumber: 'BCA 7045166686',
-    accountHolder: 'Sasiera Diva P',
-    hasStamp: false,
-    notes: '',
+export const CANONICAL_NOVA_YOGI = {
+  id: 'inv-nova-yogi-01',
+  invoiceCode: 'INV 01.09/X/01/26',
+  invoiceDate: '2026-11-07',
+  docType: 'BUKTI_TERMIN_2',
+  stageCode: '02',
+  sequenceNumber: '09',
+  packageCode: 'X',
+  client: {
+    name: 'NOVA/YOGI',
+    phone: '087736883306',
+    location: 'Bale dan Resto Panghegar Purwakarta',
   },
+  event: {
+    date: '2026-12-19',
+    timeStart: '12.15',
+    timeEnd: '14.15',
+    durationHours: 2,
+    printType: 'Unlimited 2R',
+    packageName: 'Photobooth 2 Jam 2R',
+  },
+  items: [
+    {
+      id: 'item-1',
+      description: 'Photobooth 2 Jam 2R\nUnlimited 2R\n19 Desember 2026\n12.15 - 14.15',
+      price: 1600000,
+      paymentType: 'DOWN PAYMENT',
+      amountPaid: 800000,
+    },
+    {
+      id: 'item-2',
+      description: 'Promo Diskon Booking\ns.d. 31 Desember 2026',
+      price: 300000,
+      paymentType: 'DISCOUNT',
+      amountPaid: -300000,
+    },
+  ],
+  payments: [
+    {
+      id: 'pay-1',
+      stageKey: 'DP_1',
+      stageCode: '01',
+      title: 'Booking Fee (DP 1)',
+      amount: 300000,
+      paidDate: '2026-11-07',
+      isPaid: true,
+      method: 'BCA TRANSFER',
+      note: 'DP Awal Booking Tanggal',
+    },
+    {
+      id: 'pay-2',
+      stageKey: 'TERMIN_2',
+      stageCode: '02',
+      title: 'Pembayaran Ke-2 (Cicilan)',
+      amount: 500000,
+      paidDate: '2026-11-20',
+      isPaid: true,
+      method: 'BCA TRANSFER',
+      note: 'Pembayaran Termin 2 Diterima',
+    },
+    {
+      id: 'pay-3',
+      stageKey: 'PELUNASAN',
+      stageCode: '03',
+      title: 'Pelunasan Final',
+      amount: 500000,
+      paidDate: '2026-12-19',
+      isPaid: false,
+      method: 'BCA TRANSFER',
+      note: 'Pelunasan Maksimal H-1 Acara',
+    },
+  ],
+  summary: {
+    totalPackagePrice: 1600000,
+    totalAdditionals: 0,
+    totalDiscounts: 300000,
+    grandTotal: 1300000,
+    downPaymentPaid: 300000,
+    totalPaidSoFar: 800000,
+    remainingBalance: 500000,
+    progressPercent: 62,
+  },
+  paymentMethod: 'BCA TRANSFER',
+  accountNumber: 'BCA 7045166686',
+  accountHolder: 'Sasiera Diva P',
+  hasStamp: true,
+  paymentStatus: 'CICILAN_2',
+  notes: 'Pembayaran DP (Rp 300.000) dan Termin 2 (Rp 500.000) telah diterima. Sisa pelunasan Rp 500.000 sebelum acara.',
+};
+
+export const INITIAL_SAMPLE_INVOICES = [
+  CANONICAL_NOVA_YOGI,
   {
     id: 'inv-vira-01',
     invoiceCode: 'INV 01.08/I/03/26',
     invoiceDate: '2026-01-11',
-    docType: 'BUKTI_DP', // TAGIHAN_DP | BUKTI_DP | TAGIHAN_PELUNASAN | BUKTI_LUNAS
-    stageCode: '01',
+    docType: 'BUKTI_LUNAS',
+    stageCode: '02',
     sequenceNumber: '08',
     packageCode: '03',
     client: {
@@ -245,13 +284,13 @@ export const INITIAL_SAMPLE_INVOICES = [
         id: 'item-1',
         description: 'Photobooth 4 Hours\nUnlimited 2R\n10 Mei 2026\n10.00 - 14.00',
         price: 2500000,
-        paymentType: 'DOWN PAYMENT',
-        amountPaid: 500000,
+        paymentType: 'PELUNASAN',
+        amountPaid: 2500000,
       },
       {
         id: 'item-2',
         description: 'Transportasi',
-        price: 1500000 ? 150000 : 150000,
+        price: 150000,
         paymentType: 'ADDITIONAL',
         amountPaid: 150000,
       },
@@ -263,27 +302,53 @@ export const INITIAL_SAMPLE_INVOICES = [
         amountPaid: -300000,
       },
     ],
+    payments: [
+      {
+        id: 'pay-1',
+        stageKey: 'DP_1',
+        stageCode: '01',
+        title: 'Booking Fee (DP 1)',
+        amount: 500000,
+        paidDate: '2026-01-11',
+        isPaid: true,
+        method: 'BCA TRANSFER',
+        note: 'DP 20% Diterima',
+      },
+      {
+        id: 'pay-2',
+        stageKey: 'PELUNASAN',
+        stageCode: '02',
+        title: 'Pelunasan Final',
+        amount: 1850000,
+        paidDate: '2026-05-09',
+        isPaid: true,
+        method: 'BCA TRANSFER',
+        note: 'Lunas 100%',
+      },
+    ],
     summary: {
       totalPackagePrice: 2500000,
       totalAdditionals: 150000,
       totalDiscounts: 300000,
       grandTotal: 2350000,
       downPaymentPaid: 500000,
-      totalPaidSoFar: 800000,
-      remainingBalance: 1550000,
+      totalPaidSoFar: 2350000,
+      remainingBalance: 0,
+      progressPercent: 100,
     },
     paymentMethod: 'BCA TRANSFER',
     accountNumber: 'BCA 7045166686',
     accountHolder: 'Sasiera Diva P',
     hasStamp: true,
+    paymentStatus: 'LUNAS',
     createdAt: '2026-01-11T10:00:00.000Z',
   },
   {
     id: 'inv-eka-02',
     invoiceCode: 'INV 01.02/III/03/26',
     invoiceDate: '2026-03-07',
-    docType: 'BUKTI_DP',
-    stageCode: '01',
+    docType: 'BUKTI_LUNAS',
+    stageCode: '02',
     sequenceNumber: '02',
     packageCode: '03',
     client: {
@@ -304,8 +369,8 @@ export const INITIAL_SAMPLE_INVOICES = [
         id: 'item-1',
         description: 'Photobooth 4 Hours\nUnlimited 2R\n4 April 2026\n10.00 - 14.00',
         price: 2500000,
-        paymentType: 'DOWN PAYMENT',
-        amountPaid: 1000000,
+        paymentType: 'PELUNASAN',
+        amountPaid: 2500000,
       },
       {
         id: 'item-2',
@@ -322,26 +387,52 @@ export const INITIAL_SAMPLE_INVOICES = [
         amountPaid: -200000,
       },
     ],
+    payments: [
+      {
+        id: 'pay-1',
+        stageKey: 'DP_1',
+        stageCode: '01',
+        title: 'Booking Fee (DP 1)',
+        amount: 1000000,
+        paidDate: '2026-03-07',
+        isPaid: true,
+        method: 'BCA TRANSFER',
+        note: 'DP Booking Diterima',
+      },
+      {
+        id: 'pay-2',
+        stageKey: 'PELUNASAN',
+        stageCode: '02',
+        title: 'Pelunasan Final',
+        amount: 1000000,
+        paidDate: '2026-04-03',
+        isPaid: true,
+        method: 'BCA TRANSFER',
+        note: 'Lunas 100%',
+      },
+    ],
     summary: {
       totalPackagePrice: 2500000,
       totalAdditionals: 0,
       totalDiscounts: 500000,
       grandTotal: 2000000,
       downPaymentPaid: 1000000,
-      totalPaidSoFar: 1500000,
-      remainingBalance: 1000000,
+      totalPaidSoFar: 2000000,
+      remainingBalance: 0,
+      progressPercent: 100,
     },
     paymentMethod: 'BCA TRANSFER',
     accountNumber: 'BCA 7045166686',
     accountHolder: 'Sasiera Diva P',
     hasStamp: true,
+    paymentStatus: 'LUNAS',
     createdAt: '2026-03-07T10:00:00.000Z',
   },
   {
     id: 'inv-despiana-03',
     invoiceCode: 'INV 02.03/I/11/26',
     invoiceDate: '2026-02-18',
-    docType: 'BUKTI_DP',
+    docType: 'BUKTI_LUNAS',
     stageCode: '02',
     sequenceNumber: '03',
     packageCode: '11',
@@ -363,15 +454,39 @@ export const INITIAL_SAMPLE_INVOICES = [
         id: 'item-1',
         description: 'Photobooth 3 Hours\nUnlimited 2R\n25 April 2026\n11.00 - 14.00',
         price: 2000000,
-        paymentType: 'DOWN PAYMENT',
-        amountPaid: 400000,
+        paymentType: 'PELUNASAN',
+        amountPaid: 2000000,
       },
       {
         id: 'item-2',
         description: 'Promo 2026\nBooking s.d 28 Feb 2026',
         price: 300000,
         paymentType: 'DISCOUNT',
-        amountPaid: 300000,
+        amountPaid: -300000,
+      },
+    ],
+    payments: [
+      {
+        id: 'pay-1',
+        stageKey: 'DP_1',
+        stageCode: '01',
+        title: 'Booking Fee (DP 1)',
+        amount: 400000,
+        paidDate: '2026-02-18',
+        isPaid: true,
+        method: 'BCA TRANSFER',
+        note: 'DP Booking Diterima',
+      },
+      {
+        id: 'pay-2',
+        stageKey: 'PELUNASAN',
+        stageCode: '02',
+        title: 'Pelunasan Final',
+        amount: 1300000,
+        paidDate: '2026-04-24',
+        isPaid: true,
+        method: 'BCA TRANSFER',
+        note: 'Lunas 100%',
       },
     ],
     summary: {
@@ -380,18 +495,109 @@ export const INITIAL_SAMPLE_INVOICES = [
       totalDiscounts: 300000,
       grandTotal: 1700000,
       downPaymentPaid: 400000,
-      totalPaidSoFar: 700000,
-      remainingBalance: 1300000,
+      totalPaidSoFar: 1700000,
+      remainingBalance: 0,
+      progressPercent: 100,
     },
     paymentMethod: 'BCA TRANSFER',
     accountNumber: 'BCA 7045166686',
     accountHolder: 'Sasiera Diva P',
     hasStamp: true,
+    paymentStatus: 'LUNAS',
     createdAt: '2026-02-18T10:00:00.000Z',
   },
 ];
 
+export const isNovaYogi = (inv) => {
+  if (!inv) return false;
+  const name = (inv.client?.name || '').toUpperCase();
+  const phone = (inv.client?.phone || '').replace(/\D/g, '');
+  const id = (inv.id || '').toLowerCase();
+  const code = (inv.invoiceCode || '').toUpperCase();
+  return (
+    name.includes('NOVA') ||
+    name.includes('YOGI') ||
+    phone.includes('87736883306') ||
+    id.includes('nova') ||
+    id.includes('yogi') ||
+    code.includes('01.09/X')
+  );
+};
+
+export const makeInvoiceLunas = (inv) => {
+  if (!inv) return inv;
+  const grandTotal = Number(inv.summary?.grandTotal) || 0;
+  const existingPayments =
+    Array.isArray(inv.payments) && inv.payments.length > 0
+      ? inv.payments
+      : normalizeInvoicePayments(inv).payments;
+
+  const payments = existingPayments.map((p) => ({
+    ...p,
+    isPaid: true,
+  }));
+
+  return {
+    ...inv,
+    docType: 'BUKTI_LUNAS',
+    hasStamp: true,
+    payments,
+    summary: {
+      ...(inv.summary || {}),
+      grandTotal,
+      totalPaidSoFar: grandTotal,
+      remainingBalance: 0,
+      progressPercent: 100,
+    },
+    paymentStatus: 'LUNAS',
+  };
+};
+
+export const sanitizeAndDeduplicateInvoices = (invoices) => {
+  if (!Array.isArray(invoices) || invoices.length === 0) {
+    return INITIAL_SAMPLE_INVOICES;
+  }
+
+  const result = [];
+  let novaYogiAdded = false;
+
+  for (const inv of invoices) {
+    if (!inv) continue;
+
+    if (isNovaYogi(inv)) {
+      if (!novaYogiAdded) {
+        // Keep ONLY 1 Nova/Yogi entry with DP and 2nd payment done, not yet lunas
+        result.push(CANONICAL_NOVA_YOGI);
+        novaYogiAdded = true;
+      }
+      // Any additional duplicate copy of Nova/Yogi is dropped
+    } else {
+      // Per user instruction: all other invoices are already LUNAS and finished
+      result.push(makeInvoiceLunas(inv));
+    }
+  }
+
+  // If Nova/Yogi was not in the list, ensure canonical Nova/Yogi is present at top
+  if (!novaYogiAdded) {
+    result.unshift(CANONICAL_NOVA_YOGI);
+  }
+
+  // Deduplicate any other exact duplicate entries
+  const seenKeys = new Set();
+  const uniqueResult = [];
+  for (const inv of result) {
+    const key = (inv.client?.name || inv.invoiceCode || inv.id).trim().toUpperCase();
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      uniqueResult.push(inv);
+    }
+  }
+
+  return uniqueResult;
+};
+
 const ALL_STORAGE_KEYS = [
+  'photobo_invoices_v5',
   'photobo_invoices_v4',
   'photobo_invoices_v3',
   'photobo_invoices_v2',
@@ -400,12 +606,15 @@ const ALL_STORAGE_KEYS = [
 ];
 
 const ALL_SETTINGS_KEYS = [
+  'photobo_settings_v5',
   'photobo_settings_v4',
   'photobo_settings_v3',
   'photobo_settings_v2',
   'photobo_settings_v1',
   'photobo_settings',
 ];
+
+const SYNC_FLAG_KEY = 'photobo_sync_novayogi_lunas_v2026_11_30';
 
 export const loadInvoices = async () => {
   const supabase = getSupabase();
@@ -416,7 +625,7 @@ export const loadInvoices = async () => {
         .select('*')
         .order('createdAt', { ascending: false });
       if (!error && data && data.length > 0) {
-        return data;
+        return sanitizeAndDeduplicateInvoices(data);
       }
     } catch (err) {
       console.warn('Supabase fetch error, fallback to local:', err);
@@ -433,7 +642,6 @@ export const loadInvoices = async () => {
   });
 
   // 2. Then load from all localStorage keys (newer keys override older ones)
-  // We read from oldest to newest so newest edits take precedence
   const reversedKeys = [...ALL_STORAGE_KEYS].reverse();
   reversedKeys.forEach((storageKey) => {
     try {
@@ -452,14 +660,21 @@ export const loadInvoices = async () => {
     } catch (_) {}
   });
 
-  const mergedInvoices = Array.from(invoiceMap.values()).map(normalizeInvoicePayments);
+  const rawInvoices = Array.from(invoiceMap.values()).map(normalizeInvoicePayments);
 
-  // Re-save merged result to all keys to keep storage synchronized
+  // Apply automatic deduplication and status synchronization
+  const mergedInvoices = sanitizeAndDeduplicateInvoices(rawInvoices);
+
+  // Re-save sanitized result to all keys to keep storage clean and synchronized
   ALL_STORAGE_KEYS.forEach((k) => {
     try {
       localStorage.setItem(k, JSON.stringify(mergedInvoices));
     } catch (_) {}
   });
+
+  try {
+    localStorage.setItem(SYNC_FLAG_KEY, 'true');
+  } catch (_) {}
 
   return mergedInvoices;
 };
@@ -467,9 +682,11 @@ export const loadInvoices = async () => {
 export const saveInvoice = async (invoice) => {
   const normalized = normalizeInvoicePayments(invoice);
   const current = await loadInvoices();
-  const existsIndex = current.findIndex(
-    (item) => item.id === normalized.id || item.invoiceCode === normalized.invoiceCode
-  );
+  const existsIndex = current.findIndex((item) => {
+    if (isNovaYogi(item) && isNovaYogi(normalized)) return true;
+    return item.id === normalized.id || item.invoiceCode === normalized.invoiceCode;
+  });
+
   let updated;
   if (existsIndex >= 0) {
     updated = [...current];
@@ -478,22 +695,24 @@ export const saveInvoice = async (invoice) => {
     updated = [{ ...normalized, createdAt: new Date().toISOString() }, ...current];
   }
 
+  const finalInvoices = sanitizeAndDeduplicateInvoices(updated);
+
   ALL_STORAGE_KEYS.forEach((k) => {
     try {
-      localStorage.setItem(k, JSON.stringify(updated));
+      localStorage.setItem(k, JSON.stringify(finalInvoices));
     } catch (_) {}
   });
 
   const supabase = getSupabase();
   if (supabase) {
     try {
-      await supabase.from('invoices').upsert(invoice);
+      await supabase.from('invoices').upsert(normalized);
     } catch (err) {
       console.warn('Supabase sync error:', err);
     }
   }
 
-  return updated;
+  return finalInvoices;
 };
 
 export const deleteInvoice = async (id) => {

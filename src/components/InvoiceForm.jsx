@@ -388,17 +388,42 @@ const InvoiceForm = ({ invoice, onChange, onSave, onReset, isSaving, onViewPdf, 
     recalculateSummary({ ...invoice, payments: filtered }, filtered);
   };
 
-  // Change Document Type directly
+  // Change Document Type directly with smart payment stage synchronization
   const handleDocTypeChange = (type) => {
     const isTagihan =
       type === 'TAGIHAN_DP' || type === 'TAGIHAN_TERMIN_2' || type === 'TAGIHAN_PELUNASAN';
+
+    let updatedPayments = payments;
+    if (type === 'BUKTI_LUNAS') {
+      // Tandai semua termin pembayaran telah lunas diterima (100%)
+      updatedPayments = payments.map((p) => ({ ...p, isPaid: true }));
+    } else if (type === 'BUKTI_TERMIN_2') {
+      // DP dan Termin 2 telah lunas diterima, termin berikutnya belum
+      updatedPayments = payments.map((p, idx) => ({ ...p, isPaid: idx <= 1 }));
+    } else if (type === 'BUKTI_DP') {
+      // DP telah diterima, termin setelahnya belum
+      updatedPayments = payments.map((p, idx) => ({ ...p, isPaid: idx === 0 }));
+    } else if (type === 'TAGIHAN_DP') {
+      // Masih tagihan awal DP (belum ada pembayaran masuk)
+      updatedPayments = payments.map((p) => ({ ...p, isPaid: false }));
+    } else if (type === 'TAGIHAN_TERMIN_2') {
+      // DP sudah masuk, termin 2 masih ditagihkan
+      updatedPayments = payments.map((p, idx) => ({ ...p, isPaid: idx === 0 }));
+    } else if (type === 'TAGIHAN_PELUNASAN') {
+      // Termin awal sudah masuk, pelunasan final masih ditagihkan
+      updatedPayments = payments.map((p, idx) => ({
+        ...p,
+        isPaid: idx < payments.length - 1,
+      }));
+    }
 
     const updated = {
       ...invoice,
       docType: type,
       hasStamp: !isTagihan,
+      payments: updatedPayments,
     };
-    recalculateSummary(updated, payments);
+    recalculateSummary(updated, updatedPayments);
   };
 
   // Sync event date and time into item 1 description
