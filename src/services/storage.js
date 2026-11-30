@@ -15,6 +15,9 @@ export const DEFAULT_STUDIO_SETTINGS = {
     'Pelunasan Maksimal H-1 Tanggal Pelaksanaan',
   ],
   validityNote: 'Invoice ini adalah bukti pembayaran yang sah',
+  promoDiscount: 200000,
+  promoDiscountLabel: 'Promo Diskon Booking',
+  isPromoActive: true,
   packages: PACKAGE_OPTIONS,
 };
 

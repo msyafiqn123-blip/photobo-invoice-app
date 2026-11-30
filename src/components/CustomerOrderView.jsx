@@ -16,12 +16,12 @@ import { formatRupiah, formatDateIndo } from '../utils/formatters';
 import { buildOrderWhatsAppMessage, encodeOrderData, getPromoDetails } from '../utils/order';
 import { loadSettings } from '../services/storage';
 
-const CustomerOrderView = () => {
-  const settings = loadSettings();
+const CustomerOrderView = ({ settings: propSettings }) => {
+  const settings = propSettings || loadSettings();
   const packages = settings?.packages || [];
   const studioWhatsapp = settings?.whatsapp || '0811-1332-931';
   const cleanStudioPhone = studioWhatsapp.replace(/\D/g, '');
-  const promo = getPromoDetails();
+  const promo = getPromoDetails(new Date(), settings);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -77,7 +77,7 @@ const CustomerOrderView = () => {
       return;
     }
 
-    const message = buildOrderWhatsAppMessage(formData, selectedPkg, studioWhatsapp);
+    const message = buildOrderWhatsAppMessage(formData, selectedPkg, studioWhatsapp, settings);
     const waUrl = `https://wa.me/${cleanStudioPhone.startsWith('0') ? '62' + cleanStudioPhone.slice(1) : cleanStudioPhone}?text=${encodeURIComponent(message)}`;
 
     setSubmittedWaUrl(waUrl);
@@ -162,10 +162,12 @@ const CustomerOrderView = () => {
                 <span className="text-stone-400">Harga Paket Normal</span>
                 <span className="font-mono text-stone-500 line-through">{formatRupiah(selectedPkg.defaultPrice)}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-stone-800/60 text-rose-400">
-                <span>Diskon Promo (s.d. {promo.deadlineText})</span>
-                <span className="font-mono font-bold">-Rp 200.000</span>
-              </div>
+              {promo.discountAmount > 0 && (
+                <div className="flex justify-between py-1 border-b border-stone-800/60 text-rose-400">
+                  <span>Diskon Promo ({promo.promoLabel})</span>
+                  <span className="font-mono font-bold">-{formatRupiah(promo.discountAmount, true)}</span>
+                </div>
+              )}
               <div className="flex justify-between py-1">
                 <span className="text-stone-300 font-bold">Total Harga Paket</span>
                 <span className="font-mono font-black text-emerald-400 text-sm">
@@ -350,10 +352,12 @@ const CustomerOrderView = () => {
                   <Sparkles className="w-4 h-4" />
                   <span>3. Pilihan Paket Layanan</span>
                 </div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-950/70 text-rose-300 border border-rose-500/40 shadow-sm">
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
-                  <span>Diskon Rp 200.000 ({promo.promoLabel})</span>
-                </div>
+                {promo.discountAmount > 0 && (
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-950/70 text-rose-300 border border-rose-500/40 shadow-sm">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+                    <span>Diskon {formatRupiah(promo.discountAmount, true)} ({promo.promoLabel})</span>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -378,9 +382,11 @@ const CustomerOrderView = () => {
                             <span className="font-bold text-xs sm:text-sm text-stone-100 block">
                               [{pkg.code}] {pkg.name}
                             </span>
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                              -200rb
-                            </span>
+                            {promo.discountAmount > 0 && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                                -{Math.round(promo.discountAmount / 1000)}rb
+                              </span>
+                            )}
                           </div>
                           <span className="text-[11px] text-amber-300 font-semibold block mt-0.5">
                             {pkg.printType} • {pkg.durationHours} Jam Acara
@@ -402,14 +408,22 @@ const CustomerOrderView = () => {
                           <span className="text-[10px] text-stone-500 uppercase block font-semibold">
                             Tarif Paket
                           </span>
-                          <span className="text-[9.5px] text-rose-400/90 font-medium block">
-                            s.d. {promo.deadlineText}
-                          </span>
+                          {promo.discountAmount > 0 ? (
+                            <span className="text-[9.5px] text-rose-400/90 font-medium block">
+                              s.d. {promo.deadlineText}
+                            </span>
+                          ) : (
+                            <span className="text-[9.5px] text-stone-400 font-medium block">
+                              Tarif Normal
+                            </span>
+                          )}
                         </div>
                         <div className="text-right">
-                          <span className="font-mono text-[11px] text-stone-500 line-through block">
-                            {formatRupiah(originalPrice)}
-                          </span>
+                          {promo.discountAmount > 0 && (
+                            <span className="font-mono text-[11px] text-stone-500 line-through block">
+                              {formatRupiah(originalPrice)}
+                            </span>
+                          )}
                           <span className="font-mono font-black text-xs sm:text-sm text-emerald-400 block">
                             {formatRupiah(finalPrice)}
                           </span>

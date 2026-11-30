@@ -19,6 +19,7 @@ import { generateInvoiceCode, PACKAGE_OPTIONS } from './utils/invoiceCode';
 import { downloadInvoicePdf, printInvoice } from './utils/exportPdf';
 import CustomerOrderView from './components/CustomerOrderView';
 import DownloadView from './components/DownloadView';
+import EventSmartLinkView from './components/EventSmartLinkView';
 import { parseOrderData, createInvoiceFromOrderData } from './utils/order';
 import {
   FileText,
@@ -157,6 +158,14 @@ function App() {
   // Modals
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  // Check if current URL is an event smartlink page (/event or ?event=... or ?linktree=...)
+  const isEventRoute = typeof window !== 'undefined' && (
+    window.location.pathname === '/event' ||
+    window.location.pathname.startsWith('/event') ||
+    Boolean(new URLSearchParams(window.location.search).get('event')) ||
+    Boolean(new URLSearchParams(window.location.search).get('linktree'))
+  );
 
   // Check if current URL is a customer order page (/order or ?order=1)
   const isOrderRoute = typeof window !== 'undefined' && (
@@ -395,7 +404,12 @@ function App() {
 
   // Customer Order Page (Public)
   if (isOrderRoute) {
-    return <CustomerOrderView />;
+    return <CustomerOrderView settings={settings} />;
+  }
+
+  // Event SmartLink / Linktree Page (Public for event guests)
+  if (isEventRoute) {
+    return <EventSmartLinkView />;
   }
 
   // Dedicated Mobile PDF Download Page (Public)

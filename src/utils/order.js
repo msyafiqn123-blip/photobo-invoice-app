@@ -7,7 +7,7 @@ import { formatDateIndo, formatRupiah, MONTH_NAMES_ID } from './formatters';
  * e.g. In September 2026 -> deadline is 31 Oktober 2026.
  * In October 2026 -> deadline is 30 November 2026, and so on.
  */
-export const getPromoDetails = (refDate = new Date()) => {
+export const getPromoDetails = (refDate = new Date(), settings = null) => {
   const current = new Date(refDate);
   const year = current.getFullYear();
   const month = current.getMonth(); // 0 to 11
@@ -19,7 +19,18 @@ export const getPromoDetails = (refDate = new Date()) => {
   const deadlineYear = deadlineDate.getFullYear();
 
   const deadlineText = `${day} ${monthName} ${deadlineYear}`;
-  const discountAmount = 200000;
+  
+  // Dynamic discount from studio settings
+  let discountAmount = 200000;
+  if (settings && typeof settings.promoDiscount === 'number') {
+    discountAmount = Math.max(0, settings.promoDiscount);
+  } else if (settings && settings.promoDiscount !== undefined) {
+    discountAmount = Math.max(0, parseInt(String(settings.promoDiscount).replace(/\D/g, ''), 10) || 0);
+  }
+
+  if (settings && settings.isPromoActive === false) {
+    discountAmount = 0;
+  }
 
   return {
     discountAmount,
@@ -29,6 +40,7 @@ export const getPromoDetails = (refDate = new Date()) => {
     deadlineYear,
     deadlineText,
     promoLabel: `s.d. ${deadlineText}`,
+    isActive: discountAmount > 0,
   };
 };
 
@@ -84,9 +96,9 @@ export const createInvoiceFromOrderData = (orderData, currentPackages = PACKAGE_
       defaultPrice: 2500000,
     };
 
-  const promo = getPromoDetails();
+  const promo = getPromoDetails(today, settings);
   const pkgPrice = Number(selectedPkg.defaultPrice) || 2500000;
-  const discountAmount = promo.discountAmount || 200000;
+  const discountAmount = promo.discountAmount;
   const grandTotal = Math.max(0, pkgPrice - discountAmount);
   const dpAmount = Math.round(grandTotal * 0.2); // 20% standard DP of net grand total
   const eventDate = orderData.date || today;
@@ -184,10 +196,10 @@ export const createInvoiceFromOrderData = (orderData, currentPackages = PACKAGE_
   };
 };
 
-export const buildOrderWhatsAppMessage = (order, pkg, studioWhatsapp = '0811-1332-931') => {
+export const buildOrderWhatsAppMessage = (order, pkg, studioWhatsapp = '0811-1332-931', settings = null) => {
   const adminOrderUrl = `https://photobo.pics/?orderData=${encodeOrderData(order)}`;
   const originalPrice = Number(pkg?.defaultPrice) || 2500000;
-  const promo = getPromoDetails();
+  const promo = getPromoDetails(new Date(), settings);
   const finalPrice = Math.max(0, originalPrice - promo.discountAmount);
 
   return `*FORM ORDER PHOTOBO STUDIO*

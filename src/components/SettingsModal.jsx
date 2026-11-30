@@ -10,6 +10,8 @@ import {
   RotateCcw,
   Plus,
   Trash2,
+  Tag,
+  Percent,
 } from 'lucide-react';
 import { PACKAGE_OPTIONS } from '../utils/invoiceCode';
 import FormattedNumberInput from './FormattedNumberInput';
@@ -356,6 +358,62 @@ const SettingsModal = ({ isOpen, onClose, settings, onSaveSettings }) => {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* Diskon Promo Booking (Form Order) */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between border-b border-stone-800 pb-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-amber-400">
+                <Tag className="w-4 h-4" />
+                <span>Diskon Promo Booking (Form Order)</span>
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.isPromoActive !== false}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, isPromoActive: e.target.checked }))
+                  }
+                  className="rounded bg-stone-900 border-stone-700 text-amber-500 focus:ring-0"
+                />
+                <span className="text-xs font-bold text-stone-300">
+                  {formData.isPromoActive !== false ? 'Promo Aktif' : 'Nonaktif'}
+                </span>
+              </label>
+            </div>
+
+            <p className="text-xs text-stone-400 leading-relaxed">
+              Atur nominal potongan diskon yang otomatis memotong harga paket pada Formulir Reservasi Klien (Form Order) dan otomatis membuat baris diskon saat invoice digenerate.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs text-stone-400 font-semibold block mb-1">
+                  Nominal Potongan Diskon (Rp)
+                </label>
+                <FormattedNumberInput
+                  value={formData.promoDiscount !== undefined ? formData.promoDiscount : 200000}
+                  onChange={(val) => setFormData((prev) => ({ ...prev, promoDiscount: val }))}
+                  allowNegative={false}
+                  className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-sm font-mono font-bold text-rose-400 focus:outline-none focus:border-amber-500"
+                  placeholder="200.000"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-stone-400 font-semibold block mb-1">
+                  Keterangan Promo / Label
+                </label>
+                <input
+                  type="text"
+                  name="promoDiscountLabel"
+                  value={formData.promoDiscountLabel || 'Promo Diskon Booking'}
+                  onChange={handleChange}
+                  className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-sm text-stone-200 focus:outline-none focus:border-amber-500"
+                  placeholder="Promo Diskon Booking"
+                />
+              </div>
             </div>
           </div>
 

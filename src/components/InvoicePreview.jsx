@@ -246,8 +246,14 @@ const InvoicePreview = forwardRef(({ invoice, settings, scale = 1, id = 'invoice
               </div>
             </div>
 
-            {/* Right Column: Client Information (Right Aligned, unclipped and clean) */}
-            <div className="w-[50%] text-right space-y-1" style={{ overflow: 'visible' }}>
+            {/* Right Column: Client Information (Diturunkan 3 enter ke bawah agar tidak menabrak lekukan atas) */}
+            <div
+              className="w-[50%] text-right space-y-1"
+              style={{
+                overflow: 'visible',
+                paddingTop: '54px', // Diturunkan sekitar 3 enter ke bawah
+              }}
+            >
               <div className="font-bold tracking-wider uppercase text-black text-[12.5px] leading-snug">
                 {docConfig.recipientLabel}
               </div>
@@ -264,7 +270,7 @@ const InvoicePreview = forwardRef(({ invoice, settings, scale = 1, id = 'invoice
           </div>
 
           {/* Transaction Table */}
-          <div className="mt-4" style={{ marginTop: '24px' }}>
+          <div className="mt-2" style={{ marginTop: '14px' }}>
             {/* Table Header Row: Prominent Pitch Black Bar */}
             <div className="bg-[#160C10] text-white flex items-center px-4 py-2 rounded-[5px] h-[48px] text-[13px] font-black tracking-wider shadow-sm">
               <div className="w-[44%] text-left pl-3">DESKRIPSI</div>
