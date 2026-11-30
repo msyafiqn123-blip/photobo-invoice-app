@@ -161,6 +161,12 @@ function App() {
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isEventLinktreeOpen, setIsEventLinktreeOpen] = useState(false);
+  const [linktreeTargetInvoice, setLinktreeTargetInvoice] = useState(null);
+
+  const handleOpenLinktreeForInvoice = (inv) => {
+    setLinktreeTargetInvoice(inv || activeInvoice);
+    setIsEventLinktreeOpen(true);
+  };
 
   // Check if current URL is an event smartlink page (/event or ?event=... or ?linktree=... or custom shortlink like /NovaYogi)
   const isEventRoute = typeof window !== 'undefined' && (() => {
@@ -498,7 +504,7 @@ function App() {
 
             {/* Tombol Pohon Link (Disebelah Tombol Download Invoice) */}
             <button
-              onClick={() => setIsEventLinktreeOpen(true)}
+              onClick={() => handleOpenLinktreeForInvoice(activeInvoice)}
               className="flex items-center gap-1.5 px-3 py-1.5 sm:px-3 sm:py-2 bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 hover:from-amber-500 hover:to-amber-400 text-stone-950 font-black text-xs rounded-xl shadow-md transition transform active:scale-95 border border-amber-400/40"
               title="Kelola Pohon Link Tamu (Shortlink & Linktree Hari H)"
             >
@@ -608,6 +614,7 @@ function App() {
                 setIsWhatsAppOpen(true);
               }}
               onDownloadPdf={handleDownloadPdf}
+              onOpenLinktree={handleOpenLinktreeForInvoice}
             />
           ) : (
             <div className="grid grid-cols-12 gap-6 items-start">
@@ -783,6 +790,7 @@ function App() {
                   setIsWhatsAppOpen(true);
                 }}
                 onDownloadPdf={handleDownloadPdf}
+                onOpenLinktree={handleOpenLinktreeForInvoice}
               />
             )}
           </div>
@@ -810,7 +818,7 @@ function App() {
           </button>
 
           <button
-            onClick={() => setIsEventLinktreeOpen(true)}
+            onClick={() => handleOpenLinktreeForInvoice(activeInvoice)}
             className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-stone-900 hover:bg-stone-850 text-amber-400 border border-amber-500/40 font-bold text-xs rounded-xl transition"
           >
             <Share2 className="w-3.5 h-3.5 text-amber-400" />
@@ -843,21 +851,33 @@ function App() {
         onSaveSettings={handleSaveSettings}
       />
 
-      {/* Event Linktree Modal (Pohon Link Hari H) */}
+      {/* Event Linktree Modal (Pohon Link Hari H per Pelanggan) */}
       <EventLinktreeModal
         isOpen={isEventLinktreeOpen}
-        onClose={() => setIsEventLinktreeOpen(false)}
-        invoice={activeInvoice}
+        onClose={() => {
+          setIsEventLinktreeOpen(false);
+          setLinktreeTargetInvoice(null);
+        }}
+        invoice={linktreeTargetInvoice || activeInvoice}
         settings={settings}
         onSave={(updatedTree) => {
+          const target = linktreeTargetInvoice || activeInvoice;
+          if (!target) return;
           const updatedInvoice = {
-            ...activeInvoice,
+            ...target,
             eventLinktree: updatedTree,
           };
-          setActiveInvoice(updatedInvoice);
+          if (
+            activeInvoice &&
+            (activeInvoice.id === target.id || activeInvoice.invoiceCode === target.invoiceCode)
+          ) {
+            setActiveInvoice(updatedInvoice);
+          }
           saveInvoice(updatedInvoice).then((updatedList) => {
             setInvoices(updatedList);
-            showToast(`Pohon Link ${updatedTree.slug ? `(photobo.pics/${updatedTree.slug})` : ''} berhasil disimpan!`);
+            showToast(
+              `Pohon Link untuk ${target.client?.name || 'klien'} berhasil disimpan! (photobo.pics/${updatedTree.slug})`
+            );
           });
         }}
       />

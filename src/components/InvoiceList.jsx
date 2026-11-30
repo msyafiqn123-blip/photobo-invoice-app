@@ -12,6 +12,9 @@ import {
   CheckCircle2,
   Clock,
   Layers,
+  Share2,
+  ExternalLink,
+  Link2,
 } from 'lucide-react';
 import { formatDateIndo, formatRupiah } from '../utils/formatters';
 
@@ -23,6 +26,7 @@ const InvoiceList = ({
   onDeleteInvoice,
   onShareWhatsApp,
   onDownloadPdf,
+  onOpenLinktree,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState('ALL');
@@ -171,6 +175,13 @@ const InvoiceList = ({
                 : 0;
             const isLunas = inv.docType === 'BUKTI_LUNAS' || remaining === 0;
 
+            const defaultSlug = (inv.client?.name || '')
+              .split(/[\/\s\-]+/)
+              .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+              .join('')
+              .replace(/[^a-zA-Z0-9]/g, '');
+            const slug = inv.eventLinktree?.slug || defaultSlug || 'event';
+
             return (
               <div
                 key={inv.id}
@@ -210,6 +221,20 @@ const InvoiceList = ({
                     </span>
                     <span className="text-stone-600">|</span>
                     <span>{inv.event?.packageName || 'Photobooth'}</span>
+
+                    {/* Direct clickable shortlink pill */}
+                    <a
+                      href={`https://photobo.pics/${slug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 text-[10.5px] font-mono font-bold text-amber-400/90 hover:text-amber-300 bg-stone-900 hover:bg-stone-850 px-2 py-0.5 rounded border border-stone-800 hover:border-amber-500/50 transition shadow-sm"
+                      title="Buka halaman Pohon Link Tamu di tab baru"
+                    >
+                      <Link2 className="w-3 h-3 text-amber-400" />
+                      <span>photobo.pics/{slug}</span>
+                      <ExternalLink className="w-2.5 h-2.5 opacity-60" />
+                    </a>
                   </div>
 
                   {/* Mini Progress Bar */}
@@ -257,6 +282,16 @@ const InvoiceList = ({
                       title="Unduh PDF"
                     >
                       <Download className="w-3.5 h-3.5" />
+                    </button>
+                    {/* Tombol Pohon Link per pelanggan (Disebelah Tombol Unduh PDF) */}
+                    <button
+                      type="button"
+                      onClick={() => onOpenLinktree && onOpenLinktree(inv)}
+                      className="p-2 bg-gradient-to-r from-amber-600/30 to-amber-500/20 hover:from-amber-600/50 hover:to-amber-500/40 border border-amber-500/50 hover:border-amber-400 text-amber-300 rounded-lg transition flex items-center gap-1.5 shadow-sm"
+                      title={`Kelola & Kustomisasi Pohon Link Tamu untuk ${inv.client?.name || 'Klien'} (photobo.pics/${slug})`}
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-amber-400" />
+                      <span className="hidden xl:inline text-[10px] font-black uppercase text-amber-300">Pohon Link</span>
                     </button>
                     <button
                       type="button"
