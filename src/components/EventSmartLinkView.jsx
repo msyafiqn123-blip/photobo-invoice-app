@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FolderDown,
   Sparkles,
@@ -11,67 +11,124 @@ import {
   MapPin,
   ShieldCheck,
   MessageCircle,
+  Link as LinkIcon,
+  Globe,
+  Share2,
 } from 'lucide-react';
 import { formatDateIndo } from '../utils/formatters';
-import { loadInvoices, loadSettings } from '../services/storage';
+import { loadInvoices, loadSettings, INITIAL_SAMPLE_INVOICES } from '../services/storage';
+
+const getLinkIcon = (url = '', title = '') => {
+  const combined = (url + ' ' + title).toLowerCase();
+  if (combined.includes('drive.google') || combined.includes('foto') || combined.includes('video') || combined.includes('softfile')) {
+    return { icon: FolderDown, color: 'from-amber-500 to-amber-600', badge: 'Drive Softfile' };
+  }
+  if (combined.includes('order') || combined.includes('pricelist') || combined.includes('booking') || combined.includes('paket')) {
+    return { icon: Sparkles, color: 'from-rose-500 to-pink-600', badge: 'Promo Booking' };
+  }
+  if (combined.includes('instagram') || combined.includes('medsos') || combined.includes('sosial')) {
+    return { icon: Instagram, color: 'from-purple-500 to-indigo-600', badge: 'Instagram Studio' };
+  }
+  return { icon: Globe, color: 'from-blue-500 to-cyan-600', badge: 'Tautan Event' };
+};
 
 const EventSmartLinkView = () => {
   const [copiedIndex, setCopiedIndex] = useState(null);
+  const [invoices, setInvoices] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const local =
+          localStorage.getItem('photobo_invoices_v5') ||
+          localStorage.getItem('photobo_invoices_v4') ||
+          localStorage.getItem('photobo_invoices');
+        if (local) {
+          const parsed = JSON.parse(local);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (_) {}
+    }
+    return INITIAL_SAMPLE_INVOICES;
+  });
 
-  // Parse event code from URL (?event=INV... or ?linktree=...)
+  useEffect(() => {
+    loadInvoices().then((list) => {
+      if (Array.isArray(list) && list.length > 0) {
+        setInvoices(list);
+      }
+    });
+  }, []);
+
+  // Parse custom slug or query from URL (e.g. /NovaYogi, /event/NovaYogi, ?event=NovaYogi)
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
   const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-  const eventQuery = searchParams.get('event') || searchParams.get('linktree') || '';
+
+  const pathSegments = pathname.replace(/^\/+|\/+$/g, '').split('/');
+  const pathSlug = pathSegments[0] === 'event' && pathSegments[1] ? pathSegments[1] : pathSegments[0] !== 'event' ? pathSegments[0] : '';
+  const querySlug = searchParams.get('event') || searchParams.get('linktree') || '';
+  const activeSlug = (pathSlug || querySlug || '').trim();
 
   const settings = loadSettings();
-  const invoices = typeof window !== 'undefined' ? (JSON.parse(localStorage.getItem('photobo_invoices_v4') || localStorage.getItem('photobo_invoices') || '[]')) : [];
 
-  // Find invoice matching the query
-  const cleanQ = eventQuery.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-  const matchedInvoice = invoices.find((inv) => {
-    const codeClean = (inv.invoiceCode || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-    const idClean = (inv.id || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-    const nameClean = (inv.client?.name || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-    return (cleanQ && (codeClean.includes(cleanQ) || idClean.includes(cleanQ) || nameClean.includes(cleanQ)));
-  }) || invoices[0];
+  // Find invoice matching the custom shortlink slug or client name
+  const cleanQ = activeSlug.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  const matchedInvoice =
+    invoices.find((inv) => {
+      const slugClean = (inv.eventLinktree?.slug || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const codeClean = (inv.invoiceCode || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const idClean = (inv.id || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const nameClean = (inv.client?.name || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      if (!cleanQ) return false;
+      return (
+        slugClean === cleanQ ||
+        nameClean === cleanQ ||
+        nameClean.includes(cleanQ) ||
+        cleanQ.includes(nameClean) ||
+        codeClean.includes(cleanQ) ||
+        idClean.includes(cleanQ)
+      );
+    }) || invoices[0];
 
-  const clientName = matchedInvoice?.client?.name || 'Tamu Undangan';
-  const eventDate = matchedInvoice?.event?.date ? formatDateIndo(matchedInvoice.event.date) : 'Hari Ini';
+  const clientName = matchedInvoice?.client?.name || 'NOVA / YOGI';
+  const eventDate = matchedInvoice?.event?.date ? formatDateIndo(matchedInvoice.event.date) : '19 Desember 2026';
   const location = matchedInvoice?.client?.location || 'Purwakarta';
-  const defaultEventTitle = matchedInvoice?.eventLinktree?.title || `THE SPECIAL EVENT OF ${clientName}`;
+  
+  const eventTree = matchedInvoice?.eventLinktree || {};
+  const portalTitle = eventTree.title || `THE SPECIAL EVENT OF ${clientName}`;
+  const portalSubtitle = eventTree.subtitle || `${eventDate} • ${location}`;
+  const welcomeText = eventTree.welcomeText || 'Selamat datang di Photobooth! Silakan akses tautan foto dan informasi di bawah ini:';
 
-  const driveUrl = matchedInvoice?.eventLinktree?.driveUrl || 'https://drive.google.com';
-  const orderUrl = matchedInvoice?.eventLinktree?.orderUrl || 'https://photobo.pics/?order=1';
-  const instagramUrl = matchedInvoice?.eventLinktree?.instagramUrl || `https://instagram.com/${(settings?.instagram || '@Photobo_Studio').replace('@', '')}`;
-
-  const treeLinks = [
-    {
-      id: 'tree-drive',
-      title: 'Download Foto & Video Acara',
-      subtitle: 'Akses seluruh softfile foto, video & GIF hasil cetak photobooth hari ini',
-      url: driveUrl,
-      icon: FolderDown,
-      color: 'from-amber-500 to-amber-600',
-      badge: 'Drive Softfile',
-    },
-    {
-      id: 'tree-order',
-      title: 'Price List & Booking Photobooth',
-      subtitle: 'Tertarik sewa photobooth untuk acara Anda berikutnya? Lihat paket & promo',
-      url: orderUrl,
-      icon: Sparkles,
-      color: 'from-rose-500 to-pink-600',
-      badge: 'Promo Booking',
-    },
-    {
-      id: 'tree-social',
-      title: 'Instagram & Kirim Ucapan',
-      subtitle: 'Ikuti update karya terbaru @Photobo_Studio & kirim ucapan ke tuan rumah',
-      url: instagramUrl,
-      icon: Instagram,
-      color: 'from-purple-500 to-indigo-600',
-      badge: 'Instagram Studio',
-    },
-  ];
+  // Build tree links list (supports full customization by admin)
+  let treeLinks = [];
+  if (Array.isArray(eventTree.links) && eventTree.links.length > 0) {
+    treeLinks = eventTree.links;
+  } else {
+    const driveUrl = eventTree.driveUrl || 'https://drive.google.com';
+    const orderUrl = eventTree.orderUrl || 'https://photobo.pics/?order=1';
+    const instagramUrl = eventTree.instagramUrl || `https://instagram.com/${(settings?.instagram || '@Photobo_Studio').replace('@', '')}`;
+    treeLinks = [
+      {
+        id: 'tree-drive',
+        title: 'Download Foto & Video Acara',
+        subtitle: 'Akses seluruh softfile foto, video & GIF hasil cetak photobooth hari ini',
+        url: driveUrl,
+        badge: 'Drive Softfile',
+      },
+      {
+        id: 'tree-order',
+        title: 'Price List & Booking Photobooth',
+        subtitle: 'Tertarik sewa photobooth untuk acara Anda berikutnya? Lihat paket & promo',
+        url: orderUrl,
+        badge: 'Promo Booking',
+      },
+      {
+        id: 'tree-social',
+        title: 'Instagram & Kirim Ucapan',
+        subtitle: 'Ikuti karya terbaru @Photobo_Studio & kirim ucapan / ulasan terbaik',
+        url: instagramUrl,
+        badge: 'Instagram Studio',
+      },
+    ];
+  }
 
   const handleCopy = (url, index, e) => {
     e.preventDefault();
@@ -82,6 +139,10 @@ const EventSmartLinkView = () => {
       setTimeout(() => setCopiedIndex(null), 2500);
     }
   };
+
+  const csWhatsappNumber = (settings?.whatsapp || '08111332931').replace(/\D/g, '');
+  const waTarget = csWhatsappNumber.startsWith('0') ? '62' + csWhatsappNumber.slice(1) : csWhatsappNumber;
+  const waHelpUrl = `https://wa.me/${waTarget}?text=${encodeURIComponent(`Halo Photobo Studio, saya tamu dari acara ${clientName}. Ingin bertanya perihal foto photobooth.`)}`;
 
   return (
     <div className="min-h-screen bg-[#0C121E] text-stone-100 font-mulish py-8 px-4 flex flex-col justify-between selection:bg-amber-500 selection:text-black">
@@ -107,102 +168,105 @@ const EventSmartLinkView = () => {
               <span>Portal Event Photobooth</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black uppercase tracking-wide text-white drop-shadow-md">
-              {defaultEventTitle}
+              {portalTitle}
             </h1>
             <div className="flex items-center justify-center gap-3 text-xs text-stone-300 font-medium mt-2 flex-wrap">
               <span className="flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                {eventDate}
-              </span>
-              <span className="text-stone-600">•</span>
-              <span className="flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-amber-400" />
-                {location}
+                {portalSubtitle}
               </span>
             </div>
+            {welcomeText && (
+              <p className="text-xs text-stone-400 mt-2.5 max-w-sm mx-auto leading-relaxed">
+                {welcomeText}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* 3 Tree Links (Pohon Link Event) */}
-        <div className="space-y-3.5 pt-2">
+        {/* Tree Links List (Customized by Admin) */}
+        <div className="space-y-3 pt-1">
           {treeLinks.map((link, idx) => {
-            const Icon = link.icon;
+            const visual = getLinkIcon(link.url, link.title);
+            const Icon = visual.icon;
             const isCopied = copiedIndex === idx;
 
             return (
-              <div
-                key={link.id}
-                className="group relative rounded-2xl bg-white hover:bg-amber-50/90 text-stone-900 border border-transparent hover:border-amber-500/60 shadow-[0_4px_20px_rgba(0,0,0,0.3)] transition-all duration-200 transform hover:-translate-y-0.5 active:scale-[0.99] overflow-hidden"
+              <a
+                key={link.id || idx}
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group relative block bg-stone-900/90 hover:bg-stone-850 border border-stone-800 hover:border-amber-500/60 rounded-2xl p-4 transition-all duration-300 transform hover:-translate-y-1 hover:shadow-xl hover:shadow-amber-950/20 active:scale-[0.99]"
               >
-                <a
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3.5 p-4 sm:p-4.5 pr-14"
-                >
+                <div className="flex items-start gap-3.5">
+                  {/* Left Gradient Icon */}
                   <div
-                    className={`w-12 h-12 rounded-xl bg-gradient-to-br ${link.color} text-white flex items-center justify-center shrink-0 shadow-md`}
+                    className={`w-11 h-11 rounded-xl bg-gradient-to-br ${visual.color} flex items-center justify-center text-white shadow-md flex-shrink-0 group-hover:scale-105 transition-transform duration-300`}
                   >
-                    <Icon className="w-6 h-6" />
+                    <Icon className="w-5 h-5" />
                   </div>
 
-                  <div className="flex-1 text-left">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black tracking-wider uppercase px-2 py-0.5 rounded bg-stone-100 text-stone-700 font-mono">
-                        {link.badge}
+                  {/* Middle Content */}
+                  <div className="flex-1 min-w-0 pr-1">
+                    <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                      <h3 className="text-sm font-black text-stone-100 group-hover:text-amber-300 transition-colors truncate">
+                        {link.title}
+                      </h3>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-stone-800 text-stone-300 border border-stone-700/60">
+                        {link.badge || visual.badge}
                       </span>
                     </div>
-                    <h3 className="text-sm sm:text-base font-black text-stone-900 group-hover:text-amber-800 transition-colors mt-0.5">
-                      {link.title}
-                    </h3>
-                    <p className="text-[11px] text-stone-600 font-medium leading-snug line-clamp-1 mt-0.5">
+                    <p className="text-[11.5px] text-stone-400 leading-snug line-clamp-2">
                       {link.subtitle}
                     </p>
                   </div>
-                </a>
 
-                {/* Copy Link Button on the right (like smartlink) */}
-                <button
-                  type="button"
-                  onClick={(e) => handleCopy(link.url, idx, e)}
-                  title="Salin tautan"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-stone-400 hover:text-amber-600 hover:bg-amber-100/70 transition"
-                >
-                  {isCopied ? (
-                    <Check className="w-4 h-4 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
+                  {/* Right Actions: Copy & Arrow */}
+                  <div className="flex items-center gap-1.5 flex-shrink-0 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={(e) => handleCopy(link.url, idx, e)}
+                      className="p-2 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-stone-400 hover:text-stone-100 transition"
+                      title="Salin tautan"
+                    >
+                      {isCopied ? (
+                        <Check className="w-4 h-4 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </button>
+                    <div className="p-2 text-stone-500 group-hover:text-amber-400 transition-transform group-hover:translate-x-0.5">
+                      <ExternalLink className="w-4 h-4" />
+                    </div>
+                  </div>
+                </div>
+              </a>
             );
           })}
         </div>
 
-        {/* Customer Assistance Box */}
-        <div className="bg-stone-900/80 border border-stone-800 rounded-2xl p-4 text-center space-y-2">
-          <p className="text-xs text-stone-400">
-            Ada kendala mengunduh foto atau ingin info kustomisasi cetak?
-          </p>
+        {/* WhatsApp CS Help Button */}
+        <div className="pt-2">
           <a
-            href={`https://wa.me/62${(settings?.whatsapp || '08111332931').replace(/\D/g, '').replace(/^0/, '')}?text=${encodeURIComponent(`Halo Photobo Studio, saya tamu di acara ${defaultEventTitle}. Ingin tanya seputar hasil foto.`)}`}
+            href={waHelpUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-md"
+            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 text-xs font-bold transition shadow-sm"
           >
-            <MessageCircle className="w-4 h-4" />
-            <span>Chat Admin Stand Photobooth</span>
+            <MessageCircle className="w-4 h-4 text-emerald-400" />
+            <span>Butuh Bantuan Operator Photobooth? Chat WhatsApp</span>
           </a>
         </div>
       </div>
 
       {/* Footer Branding */}
-      <footer className="w-full pt-8 pb-3 text-center text-xs space-y-1 text-stone-500">
-        <p className="font-bold text-stone-400">
-          PHOTOBO STUDIO • PHOTOBOOTH SPECIALIST
+      <footer className="mt-8 text-center text-[11px] text-stone-500 space-y-1">
+        <p>
+          Layanan Resmi Photobooth Specialist • Purwakarta & Sekitarnya
         </p>
-        <p className="text-[11px] text-stone-600">
-          SmartLink Event Portal • Hak Cipta Dilindungi © {new Date().getFullYear()}
+        <p className="font-mono text-[10px] text-stone-600">
+          Powered by <strong className="text-amber-500/80">Photobo Studio</strong> (photobo.pics)
         </p>
       </footer>
     </div>

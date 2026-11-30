@@ -254,6 +254,41 @@ export const CANONICAL_NOVA_YOGI = {
   hasStamp: true,
   paymentStatus: 'CICILAN_2',
   notes: 'Pembayaran DP (Rp 300.000) dan Termin 2 (Rp 500.000) telah diterima. Sisa pelunasan Rp 500.000 sebelum acara.',
+  eventLinktree: {
+    slug: 'NovaYogi',
+    title: 'THE SPECIAL EVENT OF NOVA & YOGI',
+    subtitle: '19 Desember 2026 • Bale dan Resto Panghegar Purwakarta',
+    welcomeText: 'Selamat datang di Photobooth! Silakan akses tautan foto dan informasi di bawah ini:',
+    driveUrl: 'https://drive.google.com',
+    orderUrl: 'https://photobo.pics/?order=1',
+    instagramUrl: 'https://instagram.com/Photobo_Studio',
+    links: [
+      {
+        id: 'link-1',
+        title: 'Download Foto & Video Acara',
+        subtitle: 'Akses seluruh softfile foto, video & GIF hasil cetak photobooth hari ini',
+        url: 'https://drive.google.com',
+        badge: 'Google Drive',
+        iconType: 'drive',
+      },
+      {
+        id: 'link-2',
+        title: 'Price List & Booking Photobooth',
+        subtitle: 'Tertarik sewa photobooth untuk acara Anda berikutnya? Lihat paket & promo',
+        url: 'https://photobo.pics/?order=1',
+        badge: 'Promo Booking',
+        iconType: 'order',
+      },
+      {
+        id: 'link-3',
+        title: 'Instagram & Kirim Ucapan',
+        subtitle: 'Ikuti karya terbaru @Photobo_Studio & berikan ulasan terbaik Anda',
+        url: 'https://instagram.com/Photobo_Studio',
+        badge: 'Instagram',
+        iconType: 'instagram',
+      },
+    ],
+  },
 };
 
 export const INITIAL_SAMPLE_INVOICES = [
@@ -567,7 +602,11 @@ export const sanitizeAndDeduplicateInvoices = (invoices) => {
     if (isNovaYogi(inv)) {
       if (!novaYogiAdded) {
         // Keep ONLY 1 Nova/Yogi entry with DP and 2nd payment done, not yet lunas
-        result.push(CANONICAL_NOVA_YOGI);
+        const mergedNova = {
+          ...CANONICAL_NOVA_YOGI,
+          eventLinktree: inv.eventLinktree || CANONICAL_NOVA_YOGI.eventLinktree,
+        };
+        result.push(mergedNova);
         novaYogiAdded = true;
       }
       // Any additional duplicate copy of Nova/Yogi is dropped

@@ -20,6 +20,7 @@ import { downloadInvoicePdf, printInvoice } from './utils/exportPdf';
 import CustomerOrderView from './components/CustomerOrderView';
 import DownloadView from './components/DownloadView';
 import EventSmartLinkView from './components/EventSmartLinkView';
+import EventLinktreeModal from './components/EventLinktreeModal';
 import { parseOrderData, createInvoiceFromOrderData } from './utils/order';
 import {
   FileText,
@@ -39,6 +40,7 @@ import {
   ChevronRight,
   Lock,
   ExternalLink,
+  Share2,
 } from 'lucide-react';
 
 const createEmptyInvoice = (seq = '08', currentPackages = PACKAGE_OPTIONS) => {
@@ -158,14 +160,17 @@ function App() {
   // Modals
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isEventLinktreeOpen, setIsEventLinktreeOpen] = useState(false);
 
-  // Check if current URL is an event smartlink page (/event or ?event=... or ?linktree=...)
-  const isEventRoute = typeof window !== 'undefined' && (
-    window.location.pathname === '/event' ||
-    window.location.pathname.startsWith('/event') ||
-    Boolean(new URLSearchParams(window.location.search).get('event')) ||
-    Boolean(new URLSearchParams(window.location.search).get('linktree'))
-  );
+  // Check if current URL is an event smartlink page (/event or ?event=... or ?linktree=... or custom shortlink like /NovaYogi)
+  const isEventRoute = typeof window !== 'undefined' && (() => {
+    const rawPath = window.location.pathname.replace(/\/+$/, '') || '/';
+    const reservedPaths = ['/', '/order', '/download', '/login', '/api', '/verify'];
+    const isReserved = reservedPaths.includes(rawPath.toLowerCase()) || rawPath.startsWith('/temp/');
+    const searchParams = new URLSearchParams(window.location.search);
+    const hasEventParam = Boolean(searchParams.get('event') || searchParams.get('linktree'));
+    return hasEventParam || (!isReserved && rawPath.length > 1);
+  })();
 
   // Check if current URL is a customer order page (/order or ?order=1)
   const isOrderRoute = typeof window !== 'undefined' && (
@@ -491,6 +496,16 @@ function App() {
               <span className="hidden xs:inline">Unduh PDF</span>
             </button>
 
+            {/* Tombol Pohon Link (Disebelah Tombol Download Invoice) */}
+            <button
+              onClick={() => setIsEventLinktreeOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 sm:px-3 sm:py-2 bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 hover:from-amber-500 hover:to-amber-400 text-stone-950 font-black text-xs rounded-xl shadow-md transition transform active:scale-95 border border-amber-400/40"
+              title="Kelola Pohon Link Tamu (Shortlink & Linktree Hari H)"
+            >
+              <Share2 className="w-3.5 h-3.5 text-stone-950" />
+              <span>Pohon Link</span>
+            </button>
+
             <button
               onClick={() => setIsWhatsAppOpen(true)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs rounded-xl transition"
@@ -795,6 +810,14 @@ function App() {
           </button>
 
           <button
+            onClick={() => setIsEventLinktreeOpen(true)}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-stone-900 hover:bg-stone-850 text-amber-400 border border-amber-500/40 font-bold text-xs rounded-xl transition"
+          >
+            <Share2 className="w-3.5 h-3.5 text-amber-400" />
+            <span>Pohon Link</span>
+          </button>
+
+          <button
             onClick={() => setIsWhatsAppOpen(true)}
             className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl transition"
           >
@@ -818,6 +841,25 @@ function App() {
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}
         onSaveSettings={handleSaveSettings}
+      />
+
+      {/* Event Linktree Modal (Pohon Link Hari H) */}
+      <EventLinktreeModal
+        isOpen={isEventLinktreeOpen}
+        onClose={() => setIsEventLinktreeOpen(false)}
+        invoice={activeInvoice}
+        settings={settings}
+        onSave={(updatedTree) => {
+          const updatedInvoice = {
+            ...activeInvoice,
+            eventLinktree: updatedTree,
+          };
+          setActiveInvoice(updatedInvoice);
+          saveInvoice(updatedInvoice).then((updatedList) => {
+            setInvoices(updatedList);
+            showToast(`Pohon Link ${updatedTree.slug ? `(photobo.pics/${updatedTree.slug})` : ''} berhasil disimpan!`);
+          });
+        }}
       />
 
       {/* Dedicated Master Invoice Document for 100% Reliable PDF & Print Generation */}
