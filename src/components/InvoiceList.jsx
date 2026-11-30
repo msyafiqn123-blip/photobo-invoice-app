@@ -4,12 +4,14 @@ import {
   FileText,
   MessageCircle,
   Download,
-  Printer,
   Trash2,
   Calendar,
-  User,
   Plus,
-  Filter,
+  TrendingUp,
+  Check,
+  CheckCircle2,
+  Clock,
+  Layers,
 } from 'lucide-react';
 import { formatDateIndo, formatRupiah } from '../utils/formatters';
 
@@ -33,35 +35,73 @@ const InvoiceList = ({
 
     if (!matchesSearch) return false;
     if (filterType === 'ALL') return true;
+
+    // Filter by progress status
+    const remaining = Number(inv.summary?.remainingBalance);
+    const paid = Number(inv.summary?.totalPaidSoFar);
+    const isLunas = inv.docType === 'BUKTI_LUNAS' || remaining === 0;
+
+    if (filterType === 'PROGRESS_LUNAS') return isLunas;
+    if (filterType === 'PROGRESS_BERJALAN') return !isLunas && paid > 0;
+    if (filterType === 'PROGRESS_DRAFT') return !isLunas && paid === 0;
+
     return inv.docType === filterType;
   });
 
   const getDocBadge = (type) => {
     switch (type) {
       case 'TAGIHAN_DP':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-800">BOOKING FEE</span>;
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-800">
+            DRAFT DP
+          </span>
+        );
       case 'BUKTI_DP':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-950 text-blue-300 border border-blue-800">DP DITERIMA</span>;
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-950 text-blue-300 border border-blue-800">
+            DP DITERIMA
+          </span>
+        );
+      case 'TAGIHAN_TERMIN_2':
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
+            TAGIHAN KE-2
+          </span>
+        );
+      case 'BUKTI_TERMIN_2':
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-950 text-cyan-200 border border-cyan-700">
+            TERMIN 2 MASUK
+          </span>
+        );
       case 'TAGIHAN_PELUNASAN':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-orange-950 text-orange-300 border border-orange-800">TAGIHAN H-1</span>;
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-orange-950 text-orange-300 border border-orange-800">
+            TAGIHAN H-1
+          </span>
+        );
       case 'BUKTI_LUNAS':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">LUNAS</span>;
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
+            LUNAS 100%
+          </span>
+        );
       default:
         return null;
     }
   };
 
   return (
-    <div className="bg-stone-900 border border-stone-800 rounded-2xl p-5 space-y-4">
+    <div className="bg-stone-900 border border-stone-800 rounded-2xl p-4 sm:p-5 space-y-4 font-mulish">
       {/* Header & New Button */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h2 className="text-base font-bold text-stone-100 flex items-center gap-2">
             <FileText className="w-4 h-4 text-amber-500" />
-            <span>Riwayat & Daftar Invoice</span>
+            <span>Riwayat & Pelacakan Invoice Pelanggan</span>
           </h2>
           <p className="text-xs text-stone-400">
-            Total {invoices.length} invoice tersimpan
+            Total {invoices.length} pelanggan/invoice terdaftar
           </p>
         </div>
 
@@ -70,7 +110,7 @@ const InvoiceList = ({
           className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs rounded-xl shadow-md transition transform active:scale-95"
         >
           <Plus className="w-4 h-4" />
-          <span>Buat Invoice Baru</span>
+          <span>Buat Booking Baru</span>
         </button>
       </div>
 
@@ -93,17 +133,26 @@ const InvoiceList = ({
             onChange={(e) => setFilterType(e.target.value)}
             className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-200 focus:outline-none focus:border-amber-500 font-semibold"
           >
-            <option value="ALL">Semua Status Dokumen</option>
-            <option value="TAGIHAN_DP">Tagihan Booking Fee</option>
-            <option value="BUKTI_DP">Bukti DP Diterima</option>
-            <option value="TAGIHAN_PELUNASAN">Tagihan Pelunasan</option>
-            <option value="BUKTI_LUNAS">Bukti Lunas</option>
+            <option value="ALL">Semua Invoice & Progress</option>
+            <optgroup label="Berdasarkan Progress Pelunasan">
+              <option value="PROGRESS_LUNAS">✓ Lunas 100%</option>
+              <option value="PROGRESS_BERJALAN">⏳ Cicilan Berjalan (DP / Termin)</option>
+              <option value="PROGRESS_DRAFT">○ Belum Bayar (Draft)</option>
+            </optgroup>
+            <optgroup label="Berdasarkan Jenis Dokumen">
+              <option value="TAGIHAN_DP">Tagihan Booking Fee (DP)</option>
+              <option value="BUKTI_DP">Bukti DP Diterima</option>
+              <option value="TAGIHAN_TERMIN_2">Tagihan Pembayaran Ke-2</option>
+              <option value="BUKTI_TERMIN_2">Bukti Pembayaran Ke-2</option>
+              <option value="TAGIHAN_PELUNASAN">Tagihan Pelunasan (H-1)</option>
+              <option value="BUKTI_LUNAS">Bukti Lunas</option>
+            </optgroup>
           </select>
         </div>
       </div>
 
       {/* Invoice List Items */}
-      <div className="space-y-2 max-h-[480px] overflow-y-auto pr-1">
+      <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
         {filteredInvoices.length === 0 ? (
           <div className="py-8 text-center text-xs text-stone-500 italic border border-dashed border-stone-800 rounded-xl">
             Tidak ada invoice yang sesuai pencarian.
@@ -111,36 +160,50 @@ const InvoiceList = ({
         ) : (
           filteredInvoices.map((inv) => {
             const isActive = inv.id === activeInvoiceId;
+            const grandTotal = Number(inv.summary?.grandTotal) || 0;
+            const totalPaid = Number(inv.summary?.totalPaidSoFar) || 0;
+            const remaining = Number(inv.summary?.remainingBalance) || 0;
+            const progress =
+              typeof inv.summary?.progressPercent === 'number'
+                ? inv.summary.progressPercent
+                : grandTotal > 0
+                ? Math.min(100, Math.round((totalPaid / grandTotal) * 100))
+                : 0;
+            const isLunas = inv.docType === 'BUKTI_LUNAS' || remaining === 0;
+
             return (
               <div
                 key={inv.id}
                 onClick={() => onSelectInvoice(inv)}
                 className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-3 ${
                   isActive
-                    ? 'bg-amber-950/20 border-amber-500/70 shadow-md shadow-amber-950/30'
+                    ? 'bg-amber-950/20 border-amber-500/70 shadow-md shadow-amber-950/30 ring-1 ring-amber-500/50'
                     : 'bg-stone-950/70 border-stone-800 hover:border-stone-700 hover:bg-stone-950'
                 }`}
               >
                 {/* Left Info */}
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-amber-300">
+                <div className="space-y-1.5 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono text-xs font-black text-amber-300">
                       {inv.invoiceCode}
                     </span>
                     {getDocBadge(inv.docType)}
+                    <span className="text-[10px] font-mono font-bold text-stone-400 bg-stone-900 px-2 py-0.5 rounded border border-stone-800">
+                      {progress}%
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-3 text-xs">
-                    <span className="font-bold text-stone-100 uppercase">
+                    <span className="font-black text-stone-100 uppercase tracking-wide">
                       {inv.client?.name || 'Klien Tanpa Nama'}
                     </span>
-                    <span className="text-stone-500">•</span>
-                    <span className="text-stone-400 font-mono">
+                    <span className="text-stone-600">•</span>
+                    <span className="text-stone-400 font-mono text-[11px]">
                       {inv.client?.phone || '-'}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-3 text-[11px] text-stone-400">
+                  <div className="flex items-center gap-3 text-[11px] text-stone-400 flex-wrap">
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3 h-3 text-stone-500" />
                       Acara: {inv.event?.date ? formatDateIndo(inv.event.date) : '-'}
@@ -148,14 +211,33 @@ const InvoiceList = ({
                     <span className="text-stone-600">|</span>
                     <span>{inv.event?.packageName || 'Photobooth'}</span>
                   </div>
+
+                  {/* Mini Progress Bar */}
+                  <div className="pt-1 max-w-xs">
+                    <div className="w-full h-1.5 bg-stone-900 rounded-full overflow-hidden border border-stone-800">
+                      <div
+                        className="h-full rounded-full transition-all duration-300 bg-gradient-to-r from-amber-500 to-emerald-400"
+                        style={{ width: `${Math.max(4, Math.min(100, progress))}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 {/* Right Info & Actions */}
                 <div className="flex items-center justify-between md:justify-end gap-4 border-t md:border-t-0 border-stone-800/80 pt-2 md:pt-0">
                   <div className="text-left md:text-right">
-                    <div className="text-[10px] text-stone-500 uppercase">Sisa Tagihan</div>
-                    <div className="text-xs font-extrabold font-mono text-rose-400">
-                      Rp {(inv.summary?.remainingBalance || 0).toLocaleString('id-ID')}
+                    <div className="text-[10px] text-stone-400 uppercase font-semibold">
+                      {isLunas ? 'Status Lunas' : 'Sisa Pelunasan'}
+                    </div>
+                    <div
+                      className={`text-xs font-black font-mono ${
+                        isLunas ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {isLunas ? 'Rp 0 (LUNAS)' : formatRupiah(remaining)}
+                    </div>
+                    <div className="text-[10px] text-stone-500 font-mono mt-0.5">
+                      Masuk: {formatRupiah(totalPaid)}
                     </div>
                   </div>
 

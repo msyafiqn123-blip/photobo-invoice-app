@@ -76,6 +76,24 @@ export const getVerificationUrl = (invoice) => {
   const paidK = Math.round((Number(invoice.summary?.totalPaidSoFar) || 0) / 1000);
   const isLun = isLunas ? 1 : 0;
 
+  // Encode payment progress stages if available: e.g. "DP:260:1,T2:500:0,LUNAS:540:0"
+  let paymentsPayload = '';
+  if (Array.isArray(invoice.payments) && invoice.payments.length > 0) {
+    paymentsPayload = invoice.payments
+      .map((p) => {
+        const titleShort = (p.stageKey || p.title || 'DP')
+          .replace(/^Booking Fee \(DP 1\)/i, 'DP')
+          .replace(/^Pelunasan Final/i, 'LUNAS')
+          .replace(/^Pembayaran Ke-/i, 'T');
+        const amtK = Math.round((Number(p.amount) || 0) / 1000);
+        const st = p.isPaid ? '1' : '0';
+        return `${titleShort}:${amtK}:${st}`;
+      })
+      .join(',');
+  }
+
+  const currentStage = invoice.activePaymentStage || invoice.docType || (isLunas ? 'LUNAS' : 'DP');
+
   const fields = [
     cleanCode,
     name,
@@ -89,6 +107,8 @@ export const getVerificationUrl = (invoice) => {
     adK,
     paidK,
     isLun,
+    currentStage,
+    paymentsPayload,
   ];
 
   // Encode each component and delimit with ~ (tilde is unreserved in URLs)
@@ -143,6 +163,56 @@ export const parseVerificationData = (searchParams) => {
         }
         const remainingBalance = isLunas ? 0 : Math.max(0, grandTotal - totalPaid);
 
+        // Parse optional installment payments list and current stage
+        const currentStage = parts[12] ? decodeURIComponent(parts[12]) : (isLunas ? 'LUNAS' : (totalPaid > 0 ? 'DP_DITERIMA' : 'TAGIHAN_DP'));
+        let payments = [];
+        if (parts[13]) {
+          try {
+            const rawPayList = decodeURIComponent(parts[13]).split(',');
+            payments = rawPayList
+              .filter(Boolean)
+              .map((item, idx) => {
+                const segs = item.split(':');
+                const key = segs[0] || `T${idx + 1}`;
+                const amount = (Number(segs[1]) || 0) * 1000;
+                const isPaid = segs[2] === '1';
+                let title = `Pembayaran Ke-${idx + 1}`;
+                if (key.toUpperCase().includes('DP')) title = 'Booking Fee (DP 1)';
+                else if (key.toUpperCase().includes('LUNAS')) title = 'Pelunasan Final';
+                else if (key.toUpperCase().startsWith('T')) title = `Pembayaran Ke-${key.replace(/\D/g, '') || idx + 1}`;
+                return {
+                  id: `pay-${idx + 1}`,
+                  stageKey: key,
+                  title,
+                  amount,
+                  isPaid,
+                };
+              });
+          } catch (_) {}
+        }
+
+        if (payments.length === 0) {
+          const dpAmt = Math.round(grandTotal * 0.2);
+          payments = [
+            {
+              id: 'pay-1',
+              stageKey: 'DP_1',
+              title: 'Booking Fee (DP 1)',
+              amount: isLunas ? dpAmt : (totalPaid > 0 ? totalPaid : dpAmt),
+              isPaid: totalPaid > 0 || isLunas,
+            },
+            {
+              id: 'pay-2',
+              stageKey: 'PELUNASAN',
+              title: 'Pelunasan Final',
+              amount: Math.max(0, grandTotal - (totalPaid > 0 ? totalPaid : dpAmt)),
+              isPaid: isLunas,
+            },
+          ];
+        }
+
+        const progressPercent = grandTotal > 0 ? Math.min(100, Math.round((totalPaid / grandTotal) * 100)) : 0;
+
         return {
           id: `inv-${rawCode}`,
           invoiceCode,
@@ -158,6 +228,9 @@ export const parseVerificationData = (searchParams) => {
           grandTotal,
           totalPaid,
           remainingBalance,
+          progressPercent,
+          currentStage,
+          payments,
           status: isLunas ? 'LUNAS' : (totalPaid > 0 ? 'DP_DITERIMA' : 'TAGIHAN_PELUNASAN'),
           accountNumber: 'BCA 7045166686 a.n. Sasiera Diva P',
           invoiceDate: eventDate,

@@ -66,22 +66,42 @@ const InvoicePreview = forwardRef(({ invoice, settings, scale = 1, id = 'invoice
           note: 'Mohon lakukan pembayaran Booking Fee untuk konfirmasi jadwal.',
           showStamp: false,
         };
+      case 'BUKTI_DP':
+        return {
+          title: 'NOTA PEMBAYARAN DP',
+          recipientLabel: 'TELAH DITERIMA PEMBAYARAN DARI',
+          note: studioSettings.validityNote || 'Invoice ini adalah bukti penerimaan uang muka (DP) yang sah',
+          showStamp: hasStamp !== false,
+        };
+      case 'TAGIHAN_TERMIN_2':
+        return {
+          title: 'TAGIHAN PEMBAYARAN KE-2',
+          recipientLabel: 'DITAGIHKAN KEPADA',
+          note: 'Mohon lakukan pembayaran termin ke-2 untuk jadwal acara Anda.',
+          showStamp: false,
+        };
+      case 'BUKTI_TERMIN_2':
+        return {
+          title: 'BUKTI PEMBAYARAN KE-2',
+          recipientLabel: 'TELAH DITERIMA PEMBAYARAN DARI',
+          note: studioSettings.validityNote || 'Invoice ini adalah bukti penerimaan pembayaran termin ke-2 yang sah',
+          showStamp: hasStamp !== false,
+        };
       case 'TAGIHAN_PELUNASAN':
         return {
-          title: 'NOTA PEMBAYARAN',
-          recipientLabel: 'TELAH DITERIMA PEMBAYARAN DARI',
-          note: studioSettings.validityNote || 'Invoice ini adalah bukti pembayaran yang sah',
+          title: 'TAGIHAN PELUNASAN',
+          recipientLabel: 'DITAGIHKAN KEPADA',
+          note: 'Menjelang hari pelaksanaan, mohon selesaikan sisa pelunasan tagihan.',
           showStamp: false,
         };
       case 'BUKTI_LUNAS':
         return {
-          title: 'NOTA PEMBAYARAN',
+          title: 'NOTA PELUNASAN',
           recipientLabel: 'TELAH DITERIMA PEMBAYARAN DARI',
-          note: studioSettings.validityNote || 'Invoice ini adalah bukti pembayaran yang sah',
+          note: studioSettings.validityNote || 'Invoice ini adalah bukti pembayaran yang sah dan lunas 100%',
           showStamp: hasStamp !== false,
           isLunas: true,
         };
-      case 'BUKTI_DP':
       default:
         return {
           title: 'NOTA PEMBAYARAN',
@@ -337,25 +357,43 @@ const InvoicePreview = forwardRef(({ invoice, settings, scale = 1, id = 'invoice
                 </div>
               )}
 
-              {/* QR Code Verifikasi Pembayaran Rata Kanan dibawah Sisa Pembayaran */}
-              <div className="flex items-center justify-end gap-2 pt-2.5 pr-4">
-                <div className="text-right leading-tight font-black text-black tracking-wide text-[12px]">
-                  <div>Scan</div>
-                  <div>For</div>
-                  <div>Verification</div>
-                </div>
-                <div className="p-1 bg-white border border-black/40 rounded-xl shadow-sm shrink-0">
-                  {qrCodeDataUrl ? (
-                    <img
-                      src={qrCodeDataUrl}
-                      alt="QR Verifikasi Pembayaran"
-                      className="w-[76px] h-[76px] object-contain block"
-                    />
-                  ) : (
-                    <div className="w-[76px] h-[76px] bg-stone-100 flex items-center justify-center text-[10px] font-mono text-black/40">
-                      QR CODE
+              {/* QR Code & Barcode Verifikasi Pembayaran Rata Kanan dibawah Sisa Pembayaran */}
+              <div className="flex flex-col items-end gap-1.5 pt-2.5 pr-4">
+                <div className="flex items-center justify-end gap-2.5">
+                  {/* Sleek Barcode Graphic */}
+                  <div className="flex flex-col items-end justify-center mr-1">
+                    <div className="flex items-center gap-[1.5px] h-[26px]">
+                      {[2, 1, 3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 1, 4, 2, 1, 2, 3, 1, 1, 2, 3, 1, 2, 3, 1, 2].map((w, idx) => (
+                        <span
+                          key={idx}
+                          className="bg-black h-full inline-block"
+                          style={{ width: `${w}px` }}
+                        />
+                      ))}
                     </div>
-                  )}
+                    <div className="text-[9px] font-mono tracking-widest text-black/80 font-black mt-0.5 select-all">
+                      *{invoiceCode.replace(/\s+/g, '')}*
+                    </div>
+                  </div>
+
+                  <div className="text-right leading-tight font-black text-black tracking-wide text-[11.5px]">
+                    <div>Scan</div>
+                    <div>For</div>
+                    <div>Verification</div>
+                  </div>
+                  <div className="p-1 bg-white border border-black/40 rounded-xl shadow-sm shrink-0">
+                    {qrCodeDataUrl ? (
+                      <img
+                        src={qrCodeDataUrl}
+                        alt="QR Verifikasi Pembayaran"
+                        className="w-[74px] h-[74px] object-contain block"
+                      />
+                    ) : (
+                      <div className="w-[74px] h-[74px] bg-stone-100 flex items-center justify-center text-[10px] font-mono text-black/40">
+                        QR CODE
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

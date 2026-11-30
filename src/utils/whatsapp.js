@@ -31,6 +31,34 @@ a.n *${bankHolder}*
 
 Mohon konfirmasi bukti transfer ke nomor WhatsApp ini ya kak agar jadwal tanggal langsung kami lock. Terima kasih banyak! ✨`;
 
+    case 'TAGIHAN_TERMIN_2':
+      return `Halo Kak *${clientName}*, salam hangat dari *Photobo Studio*! 👋📸
+
+Berikut adalah rincian *Tagihan Pembayaran Ke-2 (Termin 2)* untuk jadwal Photobooth acara Kakak:
+📄 *No. Invoice:* ${invoiceCode}
+📅 *Tanggal Acara:* ${eventDate}
+📦 *Paket:* ${packageName}
+💰 *Total Tagihan:* ${total}
+💳 *Nominal Pembayaran Ke-2:* ${dpPaid}
+💵 *Sisa Pelunasan Setelahnya:* ${remaining}
+
+Pembayaran dapat ditransfer melalui:
+🏦 *${bankAcc}*
+a.n *${bankHolder}*
+
+Mohon konfirmasi bukti transfer jika sudah melakukan pembayaran ya kak. Terima kasih! ✨`;
+
+    case 'BUKTI_TERMIN_2':
+      return `Halo Kak *${clientName}*! ✨
+
+Terima kasih banyak! *Pembayaran Ke-2 (Termin 2)* untuk acara bersama Photobo Studio tanggal *${eventDate}* telah kami terima dan diverifikasi:
+📄 *No. Invoice:* ${invoiceCode}
+📦 *Paket:* ${packageName}
+💵 *Pembayaran Diterima:* ${dpPaid}
+💳 *Sisa Pelunasan Akhir:* ${remaining} *(Pelunasan maksimal H-1 acara)*
+
+Terlampir bukti pembayaran resmi sah dari kami. Terima kasih banyak atas kerjasamanya! 📸✨`;
+
     case 'TAGIHAN_PELUNASAN':
       return `Halo Kak *${clientName}*, salam dari *Photobo Studio*! 👋📸
 

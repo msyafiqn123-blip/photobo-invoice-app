@@ -18,6 +18,151 @@ export const DEFAULT_STUDIO_SETTINGS = {
   packages: PACKAGE_OPTIONS,
 };
 
+export const normalizeInvoicePayments = (inv) => {
+  if (!inv) return inv;
+  const grandTotal = Number(inv.summary?.grandTotal) || 0;
+  const existingPayments = Array.isArray(inv.payments) ? inv.payments : [];
+
+  if (existingPayments.length > 0) {
+    const payments = existingPayments.map((p, idx) => {
+      const isFirst = idx === 0;
+      const isLast = idx === existingPayments.length - 1;
+      const defaultStageKey = isFirst ? 'DP_1' : isLast ? 'PELUNASAN' : `TERMIN_${idx + 1}`;
+      const defaultTitle = isFirst
+        ? 'Booking Fee (DP 1)'
+        : isLast
+        ? 'Pelunasan Final'
+        : `Pembayaran Ke-${idx + 1}`;
+      return {
+        id: p.id || `pay-${idx + 1}`,
+        stageKey: p.stageKey || defaultStageKey,
+        stageCode: p.stageCode || String(idx + 1).padStart(2, '0'),
+        title: p.title || defaultTitle,
+        amount: Math.round(Number(p.amount) || 0),
+        paidDate: p.paidDate || inv.invoiceDate || new Date().toISOString().split('T')[0],
+        isPaid: Boolean(p.isPaid),
+        method: p.method || inv.paymentMethod || 'BCA TRANSFER',
+        note: p.note || '',
+      };
+    });
+
+    const totalPaidSoFar = payments
+      .filter((p) => p.isPaid)
+      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const remainingBalance = Math.max(0, grandTotal - totalPaidSoFar);
+    const progressPercent =
+      grandTotal > 0 ? Math.min(100, Math.round((totalPaidSoFar / grandTotal) * 100)) : 0;
+    const isLunas = remainingBalance === 0 || progressPercent === 100;
+
+    let paymentStatus = 'BELUM_BAYAR';
+    if (isLunas) {
+      paymentStatus = 'LUNAS';
+    } else if (totalPaidSoFar > 0) {
+      const paidStagesCount = payments.filter((p) => p.isPaid).length;
+      paymentStatus = paidStagesCount > 1 ? 'CICILAN_2' : 'DP_DITERIMA';
+    }
+
+    return {
+      ...inv,
+      payments,
+      summary: {
+        ...(inv.summary || {}),
+        grandTotal,
+        totalPaidSoFar,
+        remainingBalance,
+        progressPercent,
+      },
+      paymentStatus,
+    };
+  }
+
+  // Generate initial payments based on existing summary
+  const totalPaid =
+    Number(inv.summary?.totalPaidSoFar) || Number(inv.summary?.downPaymentPaid) || 0;
+  const isLunas =
+    inv.docType === 'BUKTI_LUNAS' ||
+    (inv.summary?.remainingBalance !== undefined && Number(inv.summary.remainingBalance) === 0);
+  const dpAmount =
+    Number(inv.summary?.downPaymentPaid) ||
+    Math.round((Number(inv.summary?.totalPackagePrice) || grandTotal) * 0.2);
+
+  let payments = [];
+  if (isLunas) {
+    payments = [
+      {
+        id: 'pay-1',
+        stageKey: 'DP_1',
+        stageCode: '01',
+        title: 'Booking Fee (DP 1)',
+        amount: dpAmount > 0 && dpAmount < grandTotal ? dpAmount : Math.round(grandTotal * 0.2),
+        paidDate: inv.invoiceDate || '2026-01-11',
+        isPaid: true,
+        method: inv.paymentMethod || 'BCA TRANSFER',
+        note: 'Uang Muka 20%',
+      },
+      {
+        id: 'pay-2',
+        stageKey: 'PELUNASAN',
+        stageCode: '02',
+        title: 'Pelunasan Final',
+        amount: Math.max(
+          0,
+          grandTotal - (dpAmount > 0 && dpAmount < grandTotal ? dpAmount : Math.round(grandTotal * 0.2))
+        ),
+        paidDate: inv.event?.date || inv.invoiceDate || '2026-01-11',
+        isPaid: true,
+        method: inv.paymentMethod || 'BCA TRANSFER',
+        note: 'Pelunasan 100%',
+      },
+    ];
+  } else {
+    payments = [
+      {
+        id: 'pay-1',
+        stageKey: 'DP_1',
+        stageCode: '01',
+        title: 'Booking Fee (DP 1)',
+        amount: dpAmount,
+        paidDate: inv.invoiceDate || '2026-11-07',
+        isPaid: totalPaid > 0,
+        method: inv.paymentMethod || 'BCA TRANSFER',
+        note: 'Uang Muka Booking Jadwal',
+      },
+      {
+        id: 'pay-2',
+        stageKey: 'PELUNASAN',
+        stageCode: '02',
+        title: 'Pelunasan Final',
+        amount: Math.max(0, grandTotal - dpAmount),
+        paidDate: inv.event?.date || inv.invoiceDate || '2026-12-19',
+        isPaid: false,
+        method: inv.paymentMethod || 'BCA TRANSFER',
+        note: 'Pelunasan Maksimal H-1 Acara',
+      },
+    ];
+  }
+
+  const totalPaidSoFar = payments
+    .filter((p) => p.isPaid)
+    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const remainingBalance = Math.max(0, grandTotal - totalPaidSoFar);
+  const progressPercent =
+    grandTotal > 0 ? Math.min(100, Math.round((totalPaidSoFar / grandTotal) * 100)) : 0;
+
+  return {
+    ...inv,
+    payments,
+    summary: {
+      ...(inv.summary || {}),
+      grandTotal,
+      totalPaidSoFar,
+      remainingBalance,
+      progressPercent,
+    },
+    paymentStatus: remainingBalance === 0 ? 'LUNAS' : totalPaidSoFar > 0 ? 'DP_DITERIMA' : 'BELUM_BAYAR',
+  };
+};
+
 export const INITIAL_SAMPLE_INVOICES = [
   {
     id: 'inv-nova-yogi-01',
@@ -304,7 +449,7 @@ export const loadInvoices = async () => {
     } catch (_) {}
   });
 
-  const mergedInvoices = Array.from(invoiceMap.values());
+  const mergedInvoices = Array.from(invoiceMap.values()).map(normalizeInvoicePayments);
 
   // Re-save merged result to all keys to keep storage synchronized
   ALL_STORAGE_KEYS.forEach((k) => {
@@ -317,16 +462,17 @@ export const loadInvoices = async () => {
 };
 
 export const saveInvoice = async (invoice) => {
+  const normalized = normalizeInvoicePayments(invoice);
   const current = await loadInvoices();
   const existsIndex = current.findIndex(
-    (item) => item.id === invoice.id || item.invoiceCode === invoice.invoiceCode
+    (item) => item.id === normalized.id || item.invoiceCode === normalized.invoiceCode
   );
   let updated;
   if (existsIndex >= 0) {
     updated = [...current];
-    updated[existsIndex] = { ...invoice, updatedAt: new Date().toISOString() };
+    updated[existsIndex] = { ...normalized, updatedAt: new Date().toISOString() };
   } else {
-    updated = [{ ...invoice, createdAt: new Date().toISOString() }, ...current];
+    updated = [{ ...normalized, createdAt: new Date().toISOString() }, ...current];
   }
 
   ALL_STORAGE_KEYS.forEach((k) => {
