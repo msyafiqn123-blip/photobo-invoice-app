@@ -357,8 +357,10 @@ const InvoicePreview = forwardRef(({ invoice, settings, scale = 1, id = 'invoice
               {/* Status Lunas dibawah Sisa Pembayaran */}
               {isLunas && (
                 <div className="flex justify-end pr-4 pt-1">
-                  <span className="inline-flex items-center justify-center text-[14px] font-black tracking-[0.12em] px-4 py-1 rounded-full bg-[#065F46] text-white uppercase shadow-sm">
-                    LUNAS
+                  <span className="inline-flex items-center justify-center text-[13.5px] font-black tracking-[0.14em] h-[27px] px-4 rounded-full bg-[#065F46] text-white uppercase shadow-sm leading-none">
+                    <span className="relative -top-[1.5px] inline-block leading-none">
+                      LUNAS
+                    </span>
                   </span>
                 </div>
               )}
