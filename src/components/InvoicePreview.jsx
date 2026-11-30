@@ -1,6 +1,7 @@
 import React, { forwardRef, useState, useEffect } from 'react';
 import { formatRupiah, formatDateIndo } from '../utils/formatters';
 import { getVerificationUrl, generateQrDataUrl } from '../utils/qrcode';
+import { LUNAS_BADGE_DATA_URI } from '../utils/lunasBadge';
 
 const InvoicePreview = forwardRef(({ invoice, settings, scale = 1, id = 'invoice-document' }, ref) => {
   if (!invoice) return null;
@@ -357,11 +358,12 @@ const InvoicePreview = forwardRef(({ invoice, settings, scale = 1, id = 'invoice
               {/* Status Lunas dibawah Sisa Pembayaran */}
               {isLunas && (
                 <div className="flex justify-end pr-4 pt-1">
-                  <span className="inline-flex items-center justify-center text-[13.5px] font-black tracking-[0.14em] h-[27px] px-4 rounded-full bg-[#065F46] text-white uppercase shadow-sm leading-none">
-                    <span className="relative -top-[1.5px] inline-block leading-none">
-                      LUNAS
-                    </span>
-                  </span>
+                  <img
+                    src={LUNAS_BADGE_DATA_URI}
+                    alt="LUNAS"
+                    className="w-[84px] h-[27px] block object-contain shadow-sm rounded-full"
+                    style={{ width: '84px', height: '27px', display: 'block' }}
+                  />
                 </div>
               )}
 
