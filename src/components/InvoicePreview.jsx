@@ -363,25 +363,9 @@ const InvoicePreview = forwardRef(({ invoice, settings, scale = 1, id = 'invoice
                 </div>
               )}
 
-              {/* QR Code & Barcode Verifikasi Pembayaran Rata Kanan dibawah Sisa Pembayaran */}
+              {/* QR Code Verifikasi Pembayaran Rata Kanan dibawah Sisa Pembayaran */}
               <div className="flex flex-col items-end gap-1.5 pt-2.5 pr-4">
                 <div className="flex items-center justify-end gap-2.5">
-                  {/* Sleek Barcode Graphic */}
-                  <div className="flex flex-col items-end justify-center mr-1">
-                    <div className="flex items-center gap-[1.5px] h-[26px]">
-                      {[2, 1, 3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 1, 4, 2, 1, 2, 3, 1, 1, 2, 3, 1, 2, 3, 1, 2].map((w, idx) => (
-                        <span
-                          key={idx}
-                          className="bg-black h-full inline-block"
-                          style={{ width: `${w}px` }}
-                        />
-                      ))}
-                    </div>
-                    <div className="text-[9px] font-mono tracking-widest text-black/80 font-black mt-0.5 select-all">
-                      *{invoiceCode.replace(/\s+/g, '')}*
-                    </div>
-                  </div>
-
                   <div className="text-right leading-tight font-black text-black tracking-wide text-[11.5px]">
                     <div>Scan</div>
                     <div>For</div>
