@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import { INITIAL_SAMPLE_INVOICES } from '../services/storage';
 
 // Helper to encode string to UTF-8 base64url
 export const encodeBase64Url = (str) => {
@@ -35,99 +36,244 @@ export const decodeBase64Url = (base64url) => {
   }
 };
 
+/**
+ * Generate ultra-short verification link so the resulting QR code matrix
+ * has minimal dot density (Version 3/4) and scans effortlessly on any mobile camera.
+ */
 export const getVerificationUrl = (invoice) => {
   if (!invoice) return 'https://photobo.pics/';
 
-  // Use the ultra-short custom domain photobo.pics for minimal QR density
   const baseUrl = 'https://photobo.pics/';
 
   const isLunas =
     invoice.docType === 'BUKTI_LUNAS' ||
     (invoice.summary?.remainingBalance !== undefined && Number(invoice.summary?.remainingBalance) === 0);
 
-  // Compact code: e.g. "INV 01.08/I/03/26" -> "01.08-I-03-26"
+  // Compact code: e.g. "INV 01.09/X/01/26" -> "01.09-X-01-26"
   const rawCode = (invoice.invoiceCode || '').trim();
   const cleanCode = rawCode.replace(/^INV\s*/i, '').replace(/\//g, '-');
 
-  const name = (invoice.client?.name || '').trim();
-  const phone = (invoice.client?.phone || '').replace(/\D/g, '');
-  const loc = (invoice.client?.location || '').trim();
-  const date = (invoice.event?.date || '').trim();
+  // Client name (shortened/clean without special characters)
+  const rawName = (invoice.client?.name || 'Klien').trim();
+  const name = rawName.replace(/[\/\\]/g, '-').replace(/\s+/g, ' ');
 
-  // Shorten package name: "Photobooth 4 Jam" -> "4 Jam"
-  const rawPkg = invoice.event?.packageName || 'Photobooth';
-  const pkg = rawPkg.replace(/^Photobooth\s*/i, '').trim();
+  // Amounts in thousands (k) to dramatically reduce character length
+  const grandTotal = Number(invoice.summary?.grandTotal) || 0;
+  const totalPaid = Number(invoice.summary?.totalPaidSoFar) || (isLunas ? grandTotal : 0);
+  const totK = Math.round(grandTotal / 1000);
+  const paidK = Math.round(totalPaid / 1000);
 
-  // Shorten print type: "Unlimited 2R" -> "2R"
-  const rawPt =
-    invoice.event?.printType ||
-    invoice.items?.[0]?.description?.split('\n')?.[1] ||
-    'Unlimited 2R';
-  const pt = rawPt.replace(/^Unlimited\s*/i, '').trim();
-
-  // Prices in thousands (k) to drastically reduce digits: 2500000 -> 2500
-  const packagePrice =
-    Number(invoice.summary?.totalPackagePrice) ||
-    Number(invoice.items?.[0]?.price) ||
-    0;
-  const prK = Math.round(packagePrice / 1000);
-  const dcK = Math.round((Number(invoice.summary?.totalDiscounts) || 0) / 1000);
-  const adK = Math.round((Number(invoice.summary?.totalAdditionals) || 0) / 1000);
-  const paidK = Math.round((Number(invoice.summary?.totalPaidSoFar) || 0) / 1000);
-  const isLun = isLunas ? 1 : 0;
-
-  // Encode payment progress stages if available: e.g. "DP:260:1,T2:500:0,LUNAS:540:0"
-  let paymentsPayload = '';
-  if (Array.isArray(invoice.payments) && invoice.payments.length > 0) {
-    paymentsPayload = invoice.payments
-      .map((p) => {
-        const titleShort = (p.stageKey || p.title || 'DP')
-          .replace(/^Booking Fee \(DP 1\)/i, 'DP')
-          .replace(/^Pelunasan Final/i, 'LUNAS')
-          .replace(/^Pembayaran Ke-/i, 'T');
-        const amtK = Math.round((Number(p.amount) || 0) / 1000);
-        const st = p.isPaid ? '1' : '0';
-        return `${titleShort}:${amtK}:${st}`;
-      })
-      .join(',');
+  // Status code: L (Lunas 100%), T2 (Termin 2 / Cicilan), DP (DP Masuk), D (Draft)
+  let st = 'D';
+  if (isLunas || totalPaid >= grandTotal) {
+    st = 'L';
+  } else if (
+    invoice.docType === 'BUKTI_TERMIN_2' ||
+    (Array.isArray(invoice.payments) && invoice.payments.filter((p) => p.isPaid).length > 1)
+  ) {
+    st = 'T2';
+  } else if (totalPaid > 0 || invoice.docType === 'BUKTI_DP') {
+    st = 'DP';
   }
 
-  const currentStage = invoice.activePaymentStage || invoice.docType || (isLunas ? 'LUNAS' : 'DP');
+  // Event date (YYYY-MM-DD or empty)
+  const date = (invoice.event?.date || '').trim();
+  const pkgCode = (invoice.packageCode || '03').trim();
 
+  // Concise format: cleanCode~name~totK~paidK~st~date~pkgCode (typically only ~55-68 characters)
   const fields = [
-    cleanCode,
-    name,
-    phone,
-    loc,
-    date,
-    pkg,
-    pt,
-    prK,
-    dcK,
-    adK,
+    encodeURIComponent(cleanCode),
+    encodeURIComponent(name),
+    totK,
     paidK,
-    isLun,
-    currentStage,
-    paymentsPayload,
+    st,
+    date,
+    pkgCode,
   ];
 
-  // Encode each component and delimit with ~ (tilde is unreserved in URLs)
-  const compactPayload = fields
-    .map((s) => encodeURIComponent(String(s ?? '').replace(/~/g, '-')))
-    .join('~');
-
-  return `${baseUrl}?v=${compactPayload}`;
+  return `${baseUrl}?v=${fields.join('~')}`;
 };
 
 export const parseVerificationData = (searchParams) => {
   const v = searchParams.get('v');
   if (v) {
-    // 1. New ultra-compact format delimited by '~'
+    // 1. Format delimited by '~'
     if (v.includes('~')) {
+      const parts = v.split('~');
+
+      // Check if it's the new ultra-concise format (parts.length <= 8)
+      if (parts.length <= 8) {
+        try {
+          const rawCode = decodeURIComponent(parts[0] || '').trim();
+          let invoiceCode = rawCode;
+          if (invoiceCode && !invoiceCode.toUpperCase().startsWith('INV')) {
+            invoiceCode = `INV ${invoiceCode.replace(/-/g, '/')}`;
+          }
+
+          const clientName = decodeURIComponent(parts[1] || '').trim().replace(/-/g, '/') || 'Klien';
+          const grandTotal = (Number(parts[2]) || 0) * 1000;
+          let totalPaid = (Number(parts[3]) || 0) * 1000;
+          const statusCode = (parts[4] || 'DP').trim().toUpperCase();
+          const eventDate = parts[5] || '';
+          const packageCode = parts[6] || '03';
+
+          const isLunas = statusCode === 'L' || totalPaid >= grandTotal;
+          if (isLunas && totalPaid === 0) totalPaid = grandTotal;
+          const remainingBalance = isLunas ? 0 : Math.max(0, grandTotal - totalPaid);
+          const progressPercent = grandTotal > 0 ? Math.min(100, Math.round((totalPaid / grandTotal) * 100)) : 0;
+
+          // Check if invoice exists in storage or initial sample invoices for rich details
+          let storedInvoice = null;
+          try {
+            const local =
+              typeof window !== 'undefined'
+                ? JSON.parse(
+                    localStorage.getItem('photobo_invoices_v5') ||
+                    localStorage.getItem('photobo_invoices_v4') ||
+                    '[]'
+                  )
+                : [];
+            const allCandidates = [...local, ...(INITIAL_SAMPLE_INVOICES || [])];
+            const cleanTarget = rawCode.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+            storedInvoice = allCandidates.find((inv) => {
+              const codeC = (inv.invoiceCode || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+              const nameC = (inv.client?.name || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+              return (
+                cleanTarget && (codeC.includes(cleanTarget) || cleanTarget.includes(codeC))
+              ) || (nameC && nameC === clientName.toLowerCase().replace(/[^a-zA-Z0-9]/g, ''));
+            });
+          } catch (_) {}
+
+          if (storedInvoice) {
+            return {
+              id: storedInvoice.id,
+              invoiceCode: storedInvoice.invoiceCode || invoiceCode,
+              clientName: storedInvoice.client?.name || clientName,
+              clientPhone: storedInvoice.client?.phone || '',
+              clientLocation: storedInvoice.client?.location || '',
+              eventDate: storedInvoice.event?.date || eventDate,
+              packageName: storedInvoice.event?.packageName || 'Photobooth',
+              printType: storedInvoice.event?.printType || 'Unlimited 2R',
+              packagePrice: storedInvoice.summary?.totalPackagePrice || grandTotal,
+              discounts: storedInvoice.summary?.totalDiscounts || 0,
+              additionals: storedInvoice.summary?.totalAdditionals || 0,
+              grandTotal: storedInvoice.summary?.grandTotal || grandTotal,
+              totalPaid: storedInvoice.summary?.totalPaidSoFar || totalPaid,
+              remainingBalance:
+                storedInvoice.summary?.remainingBalance !== undefined
+                  ? storedInvoice.summary.remainingBalance
+                  : remainingBalance,
+              progressPercent:
+                storedInvoice.summary?.progressPercent !== undefined
+                  ? storedInvoice.summary.progressPercent
+                  : progressPercent,
+              payments: storedInvoice.payments || [],
+              currentStage:
+                storedInvoice.docType ||
+                (isLunas ? 'BUKTI_LUNAS' : statusCode === 'T2' ? 'BUKTI_TERMIN_2' : 'BUKTI_DP'),
+              status: isLunas ? 'LUNAS' : statusCode === 'T2' ? 'CICILAN_2' : 'DP_DITERIMA',
+              accountNumber: 'BCA 7045166686 a.n. Sasiera Diva P',
+              invoiceDate: storedInvoice.invoiceDate || eventDate,
+              isLunas,
+            };
+          }
+
+          // Dynamic fallback payments
+          let payments = [];
+          if (isLunas) {
+            payments = [
+              {
+                id: 'p1',
+                stageKey: 'DP_1',
+                title: 'Booking Fee (DP 1)',
+                amount: Math.round(grandTotal * 0.2),
+                isPaid: true,
+              },
+              {
+                id: 'p2',
+                stageKey: 'PELUNASAN',
+                title: 'Pelunasan Final',
+                amount: grandTotal - Math.round(grandTotal * 0.2),
+                isPaid: true,
+              },
+            ];
+          } else if (statusCode === 'T2') {
+            const dp = Math.round(grandTotal * 0.25);
+            const t2 = Math.max(0, totalPaid - dp);
+            payments = [
+              {
+                id: 'p1',
+                stageKey: 'DP_1',
+                title: 'Booking Fee (DP 1)',
+                amount: dp,
+                isPaid: true,
+              },
+              {
+                id: 'p2',
+                stageKey: 'TERMIN_2',
+                title: 'Pembayaran Ke-2 (Cicilan)',
+                amount: t2,
+                isPaid: true,
+              },
+              {
+                id: 'p3',
+                stageKey: 'PELUNASAN',
+                title: 'Pelunasan Final',
+                amount: remainingBalance,
+                isPaid: false,
+              },
+            ];
+          } else {
+            payments = [
+              {
+                id: 'p1',
+                stageKey: 'DP_1',
+                title: 'Booking Fee (DP 1)',
+                amount: totalPaid || Math.round(grandTotal * 0.2),
+                isPaid: totalPaid > 0,
+              },
+              {
+                id: 'p2',
+                stageKey: 'PELUNASAN',
+                title: 'Pelunasan Final',
+                amount: remainingBalance,
+                isPaid: false,
+              },
+            ];
+          }
+
+          return {
+            id: `inv-${rawCode}`,
+            invoiceCode,
+            clientName,
+            clientPhone: '',
+            clientLocation: 'Purwakarta',
+            eventDate,
+            packageName: 'Photobooth Specialist',
+            printType: 'Unlimited 2R',
+            packagePrice: grandTotal,
+            discounts: 0,
+            additionals: 0,
+            grandTotal,
+            totalPaid,
+            remainingBalance,
+            progressPercent,
+            payments,
+            currentStage:
+              isLunas ? 'BUKTI_LUNAS' : statusCode === 'T2' ? 'BUKTI_TERMIN_2' : 'BUKTI_DP',
+            status: isLunas ? 'LUNAS' : statusCode === 'T2' ? 'CICILAN_2' : 'DP_DITERIMA',
+            accountNumber: 'BCA 7045166686 a.n. Sasiera Diva P',
+            invoiceDate: eventDate,
+            isLunas,
+          };
+        } catch (err) {
+          console.warn('Error parsing concise verification data:', err);
+        }
+      }
+
+      // 2. Legacy verbose format (> 8 parts)
       try {
-        const parts = v.split('~');
         const rawCode = decodeURIComponent(parts[0] || '').trim();
-        // Restore formatted code e.g. "01.08-I-03-26" -> "INV 01.08/I/03/26"
         let invoiceCode = rawCode;
         if (invoiceCode && !invoiceCode.toUpperCase().startsWith('INV')) {
           invoiceCode = `INV ${invoiceCode.replace(/-/g, '/')}`;
@@ -138,19 +284,20 @@ export const parseVerificationData = (searchParams) => {
         const clientLocation = decodeURIComponent(parts[3] || '').trim();
         const eventDate = decodeURIComponent(parts[4] || '').trim();
 
-        // Restore package name
         let rawPkg = decodeURIComponent(parts[5] || '').trim();
         const packageName = rawPkg
-          ? (rawPkg.toLowerCase().startsWith('photobooth') ? rawPkg : `Photobooth ${rawPkg}`)
+          ? rawPkg.toLowerCase().startsWith('photobooth')
+            ? rawPkg
+            : `Photobooth ${rawPkg}`
           : 'Photobooth';
 
-        // Restore print type
         let rawPt = decodeURIComponent(parts[6] || '').trim();
         const printType = rawPt
-          ? (rawPt.toLowerCase().startsWith('unlimited') ? rawPt : `Unlimited ${rawPt}`)
+          ? rawPt.toLowerCase().startsWith('unlimited')
+            ? rawPt
+            : `Unlimited ${rawPt}`
           : 'Unlimited 2R';
 
-        // Multiply thousands back to Rupiah
         const packagePrice = (Number(parts[7]) || 0) * 1000;
         const discounts = (Number(parts[8]) || 0) * 1000;
         const additionals = (Number(parts[9]) || 0) * 1000;
@@ -158,13 +305,16 @@ export const parseVerificationData = (searchParams) => {
         const isLunas = parts[11] === '1';
 
         const grandTotal = Math.max(0, packagePrice + additionals - discounts);
-        if (isLunas && totalPaid === 0) {
-          totalPaid = grandTotal;
-        }
+        if (isLunas && totalPaid === 0) totalPaid = grandTotal;
         const remainingBalance = isLunas ? 0 : Math.max(0, grandTotal - totalPaid);
 
-        // Parse optional installment payments list and current stage
-        const currentStage = parts[12] ? decodeURIComponent(parts[12]) : (isLunas ? 'LUNAS' : (totalPaid > 0 ? 'DP_DITERIMA' : 'TAGIHAN_DP'));
+        const currentStage = parts[12]
+          ? decodeURIComponent(parts[12])
+          : isLunas
+          ? 'LUNAS'
+          : totalPaid > 0
+          ? 'DP_DITERIMA'
+          : 'TAGIHAN_DP';
         let payments = [];
         if (parts[13]) {
           try {
@@ -179,7 +329,8 @@ export const parseVerificationData = (searchParams) => {
                 let title = `Pembayaran Ke-${idx + 1}`;
                 if (key.toUpperCase().includes('DP')) title = 'Booking Fee (DP 1)';
                 else if (key.toUpperCase().includes('LUNAS')) title = 'Pelunasan Final';
-                else if (key.toUpperCase().startsWith('T')) title = `Pembayaran Ke-${key.replace(/\D/g, '') || idx + 1}`;
+                else if (key.toUpperCase().startsWith('T'))
+                  title = `Pembayaran Ke-${key.replace(/\D/g, '') || idx + 1}`;
                 return {
                   id: `pay-${idx + 1}`,
                   stageKey: key,
@@ -191,27 +342,8 @@ export const parseVerificationData = (searchParams) => {
           } catch (_) {}
         }
 
-        if (payments.length === 0) {
-          const dpAmt = Math.round(grandTotal * 0.2);
-          payments = [
-            {
-              id: 'pay-1',
-              stageKey: 'DP_1',
-              title: 'Booking Fee (DP 1)',
-              amount: isLunas ? dpAmt : (totalPaid > 0 ? totalPaid : dpAmt),
-              isPaid: totalPaid > 0 || isLunas,
-            },
-            {
-              id: 'pay-2',
-              stageKey: 'PELUNASAN',
-              title: 'Pelunasan Final',
-              amount: Math.max(0, grandTotal - (totalPaid > 0 ? totalPaid : dpAmt)),
-              isPaid: isLunas,
-            },
-          ];
-        }
-
-        const progressPercent = grandTotal > 0 ? Math.min(100, Math.round((totalPaid / grandTotal) * 100)) : 0;
+        const progressPercent =
+          grandTotal > 0 ? Math.min(100, Math.round((totalPaid / grandTotal) * 100)) : 0;
 
         return {
           id: `inv-${rawCode}`,
@@ -231,17 +363,17 @@ export const parseVerificationData = (searchParams) => {
           progressPercent,
           currentStage,
           payments,
-          status: isLunas ? 'LUNAS' : (totalPaid > 0 ? 'DP_DITERIMA' : 'TAGIHAN_PELUNASAN'),
+          status: isLunas ? 'LUNAS' : totalPaid > 0 ? 'DP_DITERIMA' : 'TAGIHAN_PELUNASAN',
           accountNumber: 'BCA 7045166686 a.n. Sasiera Diva P',
           invoiceDate: eventDate,
           isLunas,
         };
       } catch (err) {
-        console.warn('Error parsing compact verification payload:', err);
+        console.warn('Error parsing legacy compact verification payload:', err);
       }
     }
 
-    // 2. Legacy Base64 JSON fallback for older invoices
+    // 3. Legacy Base64 JSON fallback for older invoices
     try {
       const decodedJson = decodeBase64Url(v);
       const parsed = JSON.parse(decodedJson);
