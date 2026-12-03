@@ -17,6 +17,11 @@ import {
 } from 'lucide-react';
 import { formatDateIndo } from '../utils/formatters';
 import { loadInvoices, loadSettings, INITIAL_SAMPLE_INVOICES } from '../services/storage';
+import {
+  decodeEventLinktreePayload,
+  getDefaultSlugForInvoice,
+  resolveEventLinktreeData,
+} from '../utils/linktree';
 
 const getLinkIcon = (url = '', title = '') => {
   const combined = (url + ' ' + title).toLowerCase();
@@ -58,7 +63,7 @@ const EventSmartLinkView = () => {
     });
   }, []);
 
-  // Parse custom slug or query from URL (e.g. /NovaYogi, /event/NovaYogi, ?event=NovaYogi)
+  // Parse custom slug or query from URL (e.g. /NovaYogi?t=..., /event/NovaYogi, ?event=NovaYogi)
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
   const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 
@@ -66,69 +71,87 @@ const EventSmartLinkView = () => {
   const pathSlug = pathSegments[0] === 'event' && pathSegments[1] ? pathSegments[1] : pathSegments[0] !== 'event' ? pathSegments[0] : '';
   const querySlug = searchParams.get('event') || searchParams.get('linktree') || '';
   const activeSlug = (pathSlug || querySlug || '').trim();
+  const encodedTreeParam = searchParams.get('t') || '';
 
   const settings = loadSettings();
 
-  // Find invoice matching the custom shortlink slug or client name
+  // 1. Prioritize self-contained cross-device payload (?t=...) so any guest phone works 100%
+  const sharedPayload = decodeEventLinktreePayload(encodedTreeParam);
+
+  // 2. Otherwise find matching invoice in local/cloud storage by exact slug, name, code, or id
   const cleanQ = activeSlug.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-  const matchedInvoice =
-    invoices.find((inv) => {
-      const slugClean = (inv.eventLinktree?.slug || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  const findMatchingInvoice = () => {
+    if (!cleanQ) return invoices[0] || null;
+
+    // Exact slug match (including generated default slug for each invoice)
+    const bySlug = invoices.find((inv) => {
+      const slugClean = getDefaultSlugForInvoice(inv).replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      return slugClean && slugClean === cleanQ;
+    });
+    if (bySlug) return bySlug;
+
+    // Exact client name, invoiceCode, or id match
+    const byExact = invoices.find((inv) => {
       const codeClean = (inv.invoiceCode || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
       const idClean = (inv.id || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
       const nameClean = (inv.client?.name || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-      if (!cleanQ) return false;
       return (
-        slugClean === cleanQ ||
-        nameClean === cleanQ ||
-        nameClean.includes(cleanQ) ||
-        cleanQ.includes(nameClean) ||
-        codeClean.includes(cleanQ) ||
-        idClean.includes(cleanQ)
+        (nameClean && nameClean === cleanQ) ||
+        (codeClean && codeClean === cleanQ) ||
+        (idClean && idClean === cleanQ)
       );
-    }) || invoices[0];
+    });
+    if (byExact) return byExact;
 
-  const clientName = matchedInvoice?.client?.name || 'NOVA / YOGI';
-  const eventDate = matchedInvoice?.event?.date ? formatDateIndo(matchedInvoice.event.date) : '19 Desember 2026';
-  const location = matchedInvoice?.client?.location || 'Purwakarta';
-  
-  const eventTree = matchedInvoice?.eventLinktree || {};
-  const portalTitle = eventTree.title || `THE SPECIAL EVENT OF ${clientName}`;
-  const portalSubtitle = eventTree.subtitle || `${eventDate} • ${location}`;
-  const welcomeText = eventTree.welcomeText || 'Selamat datang di Photobooth! Silakan akses tautan foto dan informasi di bawah ini:';
+    // Partial match only when query and name are meaningful (>= 3 chars)
+    if (cleanQ.length >= 3) {
+      return (
+        invoices.find((inv) => {
+          const codeClean = (inv.invoiceCode || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+          const nameClean = (inv.client?.name || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+          return (
+            (nameClean.length >= 3 && (nameClean.includes(cleanQ) || cleanQ.includes(nameClean))) ||
+            (codeClean.length >= 3 && codeClean.includes(cleanQ))
+          );
+        }) || null
+      );
+    }
 
-  // Build tree links list (supports full customization by admin)
-  let treeLinks = [];
-  if (Array.isArray(eventTree.links) && eventTree.links.length > 0) {
-    treeLinks = eventTree.links;
-  } else {
-    const driveUrl = eventTree.driveUrl || 'https://drive.google.com';
-    const orderUrl = eventTree.orderUrl || 'https://photobo.pics/?order=1';
-    const instagramUrl = eventTree.instagramUrl || `https://instagram.com/${(settings?.instagram || '@Photobo_Studio').replace('@', '')}`;
-    treeLinks = [
-      {
-        id: 'tree-drive',
-        title: 'Download Foto & Video Acara',
-        subtitle: 'Akses seluruh softfile foto, video & GIF hasil cetak photobooth hari ini',
-        url: driveUrl,
-        badge: 'Drive Softfile',
-      },
-      {
-        id: 'tree-order',
-        title: 'Price List & Booking Photobooth',
-        subtitle: 'Tertarik sewa photobooth untuk acara Anda berikutnya? Lihat paket & promo',
-        url: orderUrl,
-        badge: 'Promo Booking',
-      },
-      {
-        id: 'tree-social',
-        title: 'Instagram & Kirim Ucapan',
-        subtitle: 'Ikuti karya terbaru @Photobo_Studio & kirim ucapan / ulasan terbaik',
-        url: instagramUrl,
-        badge: 'Instagram Studio',
-      },
-    ];
+    return null;
+  };
+
+  const matchedInvoice = sharedPayload ? null : findMatchingInvoice();
+
+  // If a specific slug was requested but not found on this device and no ?t= payload was provided
+  if (!sharedPayload && cleanQ && !matchedInvoice) {
+    return (
+      <div className="min-h-screen bg-[#0C121E] text-stone-100 font-mulish py-12 px-4 flex flex-col justify-center items-center text-center">
+        <div className="max-w-md w-full bg-stone-900/90 border border-stone-800 rounded-3xl p-6 space-y-4 shadow-2xl">
+          <div className="w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
+            <LinkIcon className="w-7 h-7" />
+          </div>
+          <h1 className="text-lg font-black text-white">Portal Acara Tidak Ditemukan</h1>
+          <p className="text-xs text-stone-400 leading-relaxed">
+            Tautan Pohon Link <span className="font-mono text-amber-300">/{activeSlug}</span> belum tersimpan di perangkat ini atau link yang dibagikan belum lengkap.
+            Silakan minta ulang link resmi / QR Code Pohon Link dari admin Photobo Studio.
+          </p>
+          <a
+            href="/?order=1"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs transition"
+          >
+            <span>Pesan Photobooth / Hubungi Studio</span>
+          </a>
+        </div>
+      </div>
+    );
   }
+
+  const resolvedData = sharedPayload || resolveEventLinktreeData(matchedInvoice, null, settings);
+  const clientName = resolvedData.clientName || 'KLIEN';
+  const portalTitle = resolvedData.title;
+  const portalSubtitle = resolvedData.subtitle;
+  const welcomeText = resolvedData.welcomeText;
+  const treeLinks = resolvedData.links || [];
 
   const handleCopy = (url, index, e) => {
     e.preventDefault();

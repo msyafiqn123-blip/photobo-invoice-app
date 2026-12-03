@@ -17,6 +17,7 @@ import {
   Link2,
 } from 'lucide-react';
 import { formatDateIndo, formatRupiah } from '../utils/formatters';
+import { getDefaultSlugForInvoice, getEventShareUrl } from '../utils/linktree';
 
 const InvoiceList = ({
   invoices,
@@ -175,12 +176,9 @@ const InvoiceList = ({
                 : 0;
             const isLunas = inv.docType === 'BUKTI_LUNAS' || remaining === 0;
 
-            const defaultSlug = (inv.client?.name || '')
-              .split(/[\/\s\-]+/)
-              .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-              .join('')
-              .replace(/[^a-zA-Z0-9]/g, '');
-            const slug = inv.eventLinktree?.slug || defaultSlug || 'event';
+            const slug = getDefaultSlugForInvoice(inv);
+            const shareOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://photobo.pics';
+            const shareHref = getEventShareUrl(inv, inv.eventLinktree, {}, shareOrigin);
 
             return (
               <div
@@ -224,12 +222,12 @@ const InvoiceList = ({
 
                     {/* Direct clickable shortlink pill */}
                     <a
-                      href={`https://photobo.pics/${slug}`}
+                      href={shareHref}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
                       className="inline-flex items-center gap-1 text-[10.5px] font-mono font-bold text-amber-400/90 hover:text-amber-300 bg-stone-900 hover:bg-stone-850 px-2 py-0.5 rounded border border-stone-800 hover:border-amber-500/50 transition shadow-sm"
-                      title="Buka halaman Pohon Link Tamu di tab baru"
+                      title={`Buka Pohon Link Tamu untuk ${inv.client?.name || 'Klien'} di tab baru`}
                     >
                       <Link2 className="w-3 h-3 text-amber-400" />
                       <span>photobo.pics/{slug}</span>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import QRCode from 'qrcode';
 import {
   X,
   Share2,
@@ -7,43 +8,17 @@ import {
   Check,
   Plus,
   Trash2,
-  FolderDown,
-  Sparkles,
-  Instagram,
   Link,
-  Info,
-  Calendar,
-  MapPin,
   Save,
+  QrCode,
+  Download,
 } from 'lucide-react';
 import { formatDateIndo } from '../utils/formatters';
-
-const DEFAULT_LINKS = (driveUrl = '', orderUrl = '', instagramUrl = '') => [
-  {
-    id: 'link-1',
-    title: 'Download Foto & Video Acara',
-    subtitle: 'Akses seluruh softfile foto, video & GIF hasil cetak photobooth hari ini',
-    url: driveUrl || 'https://drive.google.com',
-    badge: 'Google Drive',
-    iconType: 'drive',
-  },
-  {
-    id: 'link-2',
-    title: 'Price List & Booking Photobooth',
-    subtitle: 'Tertarik sewa photobooth untuk acara Anda berikutnya? Lihat paket & promo',
-    url: orderUrl || 'https://photobo.pics/?order=1',
-    badge: 'Promo Booking',
-    iconType: 'order',
-  },
-  {
-    id: 'link-3',
-    title: 'Instagram & Kirim Ucapan',
-    subtitle: 'Ikuti karya terbaru @Photobo_Studio & berikan ulasan terbaik Anda',
-    url: instagramUrl || 'https://instagram.com/Photobo_Studio',
-    badge: 'Instagram',
-    iconType: 'instagram',
-  },
-];
+import {
+  getDefaultSlugForInvoice,
+  getDefaultTreeLinks,
+  getEventShareUrl,
+} from '../utils/linktree';
 
 const EventLinktreeModal = ({ isOpen, onClose, invoice, onSave, settings }) => {
   const [slug, setSlug] = useState('');
@@ -52,18 +27,12 @@ const EventLinktreeModal = ({ isOpen, onClose, invoice, onSave, settings }) => {
   const [welcomeText, setWelcomeText] = useState('');
   const [links, setLinks] = useState([]);
   const [isCopied, setIsCopied] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
 
   useEffect(() => {
     if (invoice && isOpen) {
       const clientName = invoice.client?.name || '';
-      // Generate clean default slug from client name: e.g. "NOVA/YOGI" -> "NovaYogi"
-      const defaultSlug =
-        clientName
-          .split(/[\/\s\-]+/)
-          .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-          .join('')
-          .replace(/[^a-zA-Z0-9]/g, '') || 'NovaYogi';
-
+      const defaultSlug = getDefaultSlugForInvoice(invoice);
       const existingTree = invoice.eventLinktree || {};
 
       setSlug(existingTree.slug || defaultSlug);
@@ -80,30 +49,68 @@ const EventLinktreeModal = ({ isOpen, onClose, invoice, onSave, settings }) => {
           'Selamat datang di Photobooth! Silakan akses tautan foto dan informasi di bawah ini:'
       );
 
-      const igHandle = (settings?.instagram || '@Photobo_Studio').replace('@', '');
-      const defaultDrive = existingTree.driveUrl || '';
-      const defaultOrder = existingTree.orderUrl || 'https://photobo.pics/?order=1';
-      const defaultIg = existingTree.instagramUrl || `https://instagram.com/${igHandle}`;
-
       if (Array.isArray(existingTree.links) && existingTree.links.length > 0) {
         setLinks(existingTree.links);
       } else {
-        setLinks(DEFAULT_LINKS(defaultDrive, defaultOrder, defaultIg));
+        setLinks(getDefaultTreeLinks(existingTree, settings));
       }
     }
   }, [invoice, isOpen, settings]);
 
-  if (!isOpen || !invoice) return null;
+  const currentSlug = (slug || 'event').replace(/[^a-zA-Z0-9\-_]/g, '') || 'event';
+  const currentDraftTree = {
+    slug: currentSlug,
+    title: portalTitle,
+    subtitle: portalSubtitle,
+    welcomeText,
+    links,
+  };
+  const publicShareUrl = invoice
+    ? getEventShareUrl(invoice, currentDraftTree, settings, 'https://photobo.pics')
+    : `https://photobo.pics/${currentSlug}`;
+  const previewShareUrl =
+    typeof window !== 'undefined' && invoice
+      ? getEventShareUrl(invoice, currentDraftTree, settings, window.location.origin)
+      : publicShareUrl;
 
-  const currentSlug = (slug || 'event').replace(/[^a-zA-Z0-9\-_]/g, '');
-  const publicShortlink = `https://photobo.pics/${currentSlug}`;
+  useEffect(() => {
+    if (!isOpen || !invoice) return;
+    let active = true;
+    QRCode.toDataURL(publicShareUrl, {
+      width: 320,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#111111', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, invoice, publicShareUrl]);
+
+  if (!isOpen || !invoice) return null;
 
   const handleCopyLink = () => {
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(publicShortlink);
+      navigator.clipboard.writeText(publicShareUrl);
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2500);
     }
+  };
+
+  const handleDownloadQr = () => {
+    if (!qrDataUrl) return;
+    const a = document.createElement('a');
+    a.href = qrDataUrl;
+    a.download = `QR-PohonLink-${currentSlug}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   };
 
   const handleLinkChange = (index, field, value) => {
@@ -178,59 +185,86 @@ const EventLinktreeModal = ({ isOpen, onClose, invoice, onSave, settings }) => {
 
         {/* Content Body */}
         <div className="p-5 overflow-y-auto space-y-5 text-xs text-stone-300">
-          {/* 1. Custom Shortlink URL (photobo.pics/NovaYogi) */}
-          <div className="bg-stone-950 border border-amber-500/30 rounded-2xl p-4 space-y-2.5 shadow-md">
+          {/* 1. Custom Shortlink & QR Code Unik per Pengantin */}
+          <div className="bg-stone-950 border border-amber-500/30 rounded-2xl p-4 space-y-3 shadow-md">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Link className="w-3.5 h-3.5" />
-                <span>Shortlink Kustom (Bisa Diakses Tamu)</span>
+                <span>Link & QR Unik Pengantin (Bisa Diakses di Semua HP)</span>
               </span>
               <span className="text-[10px] text-stone-500 font-mono">
                 Untuk Dicetak di Akrilik Meja Stand
               </span>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-              <div className="flex-1 flex items-center bg-stone-900 border border-stone-800 rounded-xl px-3 py-2 text-xs focus-within:border-amber-500 shadow-inner">
-                <span className="text-stone-500 font-mono select-none font-bold">
-                  photobo.pics/
-                </span>
-                <input
-                  type="text"
-                  value={slug}
-                  onChange={(e) => setSlug(e.target.value)}
-                  placeholder="NovaYogi"
-                  className="w-full bg-transparent text-amber-300 font-mono font-bold focus:outline-none pl-0.5 text-xs"
-                />
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+              <div className="flex-1 space-y-2.5">
+                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                  <div className="flex-1 flex items-center bg-stone-900 border border-stone-800 rounded-xl px-3 py-2 text-xs focus-within:border-amber-500 shadow-inner">
+                    <span className="text-stone-500 font-mono select-none font-bold">
+                      photobo.pics/
+                    </span>
+                    <input
+                      type="text"
+                      value={slug}
+                      onChange={(e) => setSlug(e.target.value)}
+                      placeholder="NamaPengantin"
+                      className="w-full bg-transparent text-amber-300 font-mono font-bold focus:outline-none pl-0.5 text-xs"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl font-bold text-xs transition transform active:scale-95 ${
+                      isCopied
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-amber-500 hover:bg-amber-400 text-stone-950'
+                    }`}
+                  >
+                    {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{isCopied ? 'Tersalin!' : 'Salin Link Tamu'}</span>
+                  </button>
+
+                  <a
+                    href={previewShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1 px-3 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-xl font-bold transition border border-stone-700"
+                    title="Buka portal tamu di tab baru"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Buka</span>
+                  </a>
+                </div>
+
+                <p className="text-[10.5px] text-stone-400 leading-relaxed">
+                  Link tamu menyertakan data khusus pengantin <strong className="text-stone-200">{invoice.client?.name || 'KLIEN'}</strong>, sehingga langsung tampil sesuai acaranya saat dibuka dari HP tamu mana pun.
+                </p>
               </div>
 
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl font-bold text-xs transition transform active:scale-95 ${
-                  isCopied
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-amber-500 hover:bg-amber-400 text-stone-950'
-                }`}
-              >
-                {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{isCopied ? 'Tersalin!' : 'Salin Shortlink'}</span>
-              </button>
-
-              <a
-                href={publicShortlink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1 px-3 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-xl font-bold transition border border-stone-700"
-                title="Buka portal tamu di tab baru"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
-                <span>Buka</span>
-              </a>
+              {/* QR Code Preview per Pengantin */}
+              {qrDataUrl && (
+                <div className="flex sm:flex-col items-center justify-between sm:justify-center gap-2 bg-stone-900/90 border border-stone-800 rounded-xl p-2.5 shrink-0">
+                  <div className="bg-white p-1.5 rounded-lg">
+                    <img
+                      src={qrDataUrl}
+                      alt={`QR ${currentSlug}`}
+                      className="w-20 h-20 object-contain"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDownloadQr}
+                    className="flex items-center gap-1 px-2.5 py-1 bg-stone-800 hover:bg-stone-700 text-amber-300 rounded-lg text-[10px] font-bold border border-stone-700 transition"
+                    title="Unduh gambar QR Code untuk dicetak"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Unduh QR</span>
+                  </button>
+                </div>
+              )}
             </div>
-            <p className="text-[10.5px] text-stone-400">
-              Tamu di lokasi acara cukup mengakses tautan di atas untuk melihat foto softfile, pricelist, dan media sosial.
-            </p>
           </div>
 
           {/* 2. Kustomisasi Tampilan Header Portal Tamu */}
