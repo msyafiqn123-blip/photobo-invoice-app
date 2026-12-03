@@ -10,7 +10,6 @@ import {
   Calendar,
   MapPin,
   ShieldCheck,
-  MessageCircle,
   Link as LinkIcon,
   Globe,
   Share2,
@@ -163,10 +162,6 @@ const EventSmartLinkView = () => {
     }
   };
 
-  const csWhatsappNumber = (settings?.whatsapp || '08111332931').replace(/\D/g, '');
-  const waTarget = csWhatsappNumber.startsWith('0') ? '62' + csWhatsappNumber.slice(1) : csWhatsappNumber;
-  const waHelpUrl = `https://wa.me/${waTarget}?text=${encodeURIComponent(`Halo Photobo Studio, saya tamu dari acara ${clientName}. Ingin bertanya perihal foto photobooth.`)}`;
-
   return (
     <div className="min-h-screen bg-[#0C121E] text-stone-100 font-mulish py-8 px-4 flex flex-col justify-between selection:bg-amber-500 selection:text-black">
       <div className="max-w-md mx-auto w-full space-y-6">
@@ -267,19 +262,6 @@ const EventSmartLinkView = () => {
               </a>
             );
           })}
-        </div>
-
-        {/* WhatsApp CS Help Button */}
-        <div className="pt-2">
-          <a
-            href={waHelpUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 text-xs font-bold transition shadow-sm"
-          >
-            <MessageCircle className="w-4 h-4 text-emerald-400" />
-            <span>Butuh Bantuan Operator Photobooth? Chat WhatsApp</span>
-          </a>
         </div>
       </div>
 
