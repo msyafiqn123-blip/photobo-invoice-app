@@ -529,16 +529,6 @@ function App() {
               <span className="hidden xs:inline">Unduh PDF</span>
             </button>
 
-            {/* Tombol Pohon Link (Disebelah Tombol Download Invoice) */}
-            <button
-              onClick={() => handleOpenLinktreeForInvoice(activeInvoice)}
-              className="flex items-center gap-1.5 px-3 py-1.5 sm:px-3 sm:py-2 bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 hover:from-amber-500 hover:to-amber-400 text-stone-950 font-black text-xs rounded-xl shadow-md transition transform active:scale-95 border border-amber-400/40"
-              title="Kelola Pohon Link Tamu (Shortlink & Linktree Hari H)"
-            >
-              <Share2 className="w-3.5 h-3.5 text-stone-950" />
-              <span>Pohon Link</span>
-            </button>
-
             <button
               onClick={() => setIsWhatsAppOpen(true)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs rounded-xl transition"
