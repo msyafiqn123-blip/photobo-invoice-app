@@ -660,19 +660,11 @@ export const INITIAL_SAMPLE_INVOICES = [
 
 export const isNovaYogi = (inv) => {
   if (!inv) return false;
+  const id = (inv.id || '').toLowerCase();
+  if (id === 'inv-nova-yogi-01' || id.includes('nova') || id.includes('yogi')) return true;
   const name = (inv.client?.name || '').toUpperCase();
   const phone = (inv.client?.phone || '').replace(/\D/g, '');
-  const id = (inv.id || '').toLowerCase();
-  const code = (inv.invoiceCode || '').toUpperCase();
-  return (
-    name.includes('NOVA') ||
-    name.includes('YOGI') ||
-    phone.includes('87736883306') ||
-    id.includes('nova') ||
-    id.includes('yogi') ||
-    code.includes('01.09/X') ||
-    code.includes('02.09/X')
-  );
+  return name.includes('NOVA') || name.includes('YOGI') || phone.includes('87736883306');
 };
 
 export const makeInvoiceLunas = (inv) => {
@@ -805,29 +797,7 @@ const readLocalInvoices = () => {
 
   let baseInvoices = [];
   if (Array.isArray(storedList) && storedList.length > 0) {
-    baseInvoices = storedList.map((inv) => {
-      if (isNovaYogi(inv)) {
-        const dpStage = inv.payments?.[0];
-        if (dpStage && dpStage.amount === 300000 && (Number(inv.summary?.grandTotal) || 1300000) === 1300000) {
-          return {
-            ...inv,
-            payments: (inv.payments || []).map((p, i) => {
-              if (i === 0) return { ...p, amount: 240000 };
-              if (i === 2) return { ...p, amount: 560000 };
-              return p;
-            }),
-            summary: {
-              ...(inv.summary || {}),
-              downPaymentPaid: 240000,
-              totalPaidSoFar: 740000,
-              remainingBalance: 560000,
-              progressPercent: 57,
-            },
-          };
-        }
-      }
-      return inv;
-    });
+    baseInvoices = [...storedList];
   } else {
     baseInvoices = [...INITIAL_SAMPLE_INVOICES];
   }
