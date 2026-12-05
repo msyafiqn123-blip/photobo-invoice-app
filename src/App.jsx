@@ -12,6 +12,7 @@ import {
   saveInvoice,
   deleteInvoice,
   loadSettings,
+  loadSettingsFromCloud,
   saveSettings,
   INITIAL_SAMPLE_INVOICES,
 } from './services/storage';
@@ -258,10 +259,23 @@ function App() {
   // Initial load
   useEffect(() => {
     const init = async () => {
-      const loaded = await loadInvoices();
+      const [loaded, cloudSettings] = await Promise.all([
+        loadInvoices(),
+        loadSettingsFromCloud(),
+      ]);
+      if (cloudSettings) {
+        setSettings(cloudSettings);
+      }
       setInvoices(loaded);
       if (loaded.length > 0) {
-        setActiveInvoice(loaded[0]);
+        const savedActiveId =
+          typeof window !== 'undefined'
+            ? localStorage.getItem('photobo_active_invoice_id')
+            : null;
+        const matched = savedActiveId
+          ? loaded.find((inv) => inv.id === savedActiveId || inv.invoiceCode === savedActiveId)
+          : null;
+        setActiveInvoice(matched || loaded[0]);
       } else {
         const empty = createEmptyInvoice();
         setActiveInvoice(empty);
@@ -269,6 +283,15 @@ function App() {
     };
     init();
   }, []);
+
+  // Save active invoice ID on change so browser reload restores the exact same invoice
+  useEffect(() => {
+    if (activeInvoice?.id && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('photobo_active_invoice_id', activeInvoice.id);
+      } catch (_) {}
+    }
+  }, [activeInvoice?.id]);
 
   // Handle auto-creating invoice when incoming order data is present and admin is authenticated
   useEffect(() => {
@@ -306,6 +329,10 @@ function App() {
   // Auto-save active invoice to storage whenever it changes (debounced 600ms)
   useEffect(() => {
     if (!activeInvoice || !activeInvoice.id) return;
+    const hasName = Boolean(activeInvoice.client?.name?.trim());
+    const alreadyExists = invoices.some((inv) => inv.id === activeInvoice.id);
+    if (!hasName && !alreadyExists) return;
+
     const timer = setTimeout(() => {
       saveInvoice(activeInvoice).then((updatedList) => {
         if (Array.isArray(updatedList) && updatedList.length > 0) {
@@ -344,7 +371,7 @@ function App() {
         maxSeq = num;
       }
     });
-    const nextSeq = String(maxSeq).padStart(2, '0');
+    const nextSeq = String(maxSeq + 1).padStart(2, '0');
     const newInv = createEmptyInvoice(nextSeq, settings?.packages);
     setActiveInvoice(newInv);
     setDesktopTab('EDITOR');
@@ -849,6 +876,14 @@ function App() {
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}
         onSaveSettings={handleSaveSettings}
+        onDataRestored={(restoredInvoices) => {
+          if (Array.isArray(restoredInvoices) && restoredInvoices.length > 0) {
+            setInvoices(restoredInvoices);
+            const matched = restoredInvoices.find((i) => i.id === activeInvoice?.id);
+            setActiveInvoice(matched || restoredInvoices[0]);
+            showToast(`Data disinkronkan (${restoredInvoices.length} invoice aktif)!`);
+          }
+        }}
       />
 
       {/* Event Linktree Modal (Pohon Link Hari H per Pelanggan) */}

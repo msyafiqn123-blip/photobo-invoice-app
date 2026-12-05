@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Settings,
   Save,
@@ -12,21 +12,115 @@ import {
   Trash2,
   Tag,
   Percent,
+  Cloud,
+  CloudOff,
+  Download,
+  Upload,
+  RefreshCw,
 } from 'lucide-react';
 import { PACKAGE_OPTIONS } from '../utils/invoiceCode';
 import FormattedNumberInput from './FormattedNumberInput';
+import { getSupabaseConfig } from '../services/supabase';
+import {
+  testAndSaveSupabaseConfig,
+  exportBackupPayload,
+  importBackupPayload,
+} from '../services/storage';
 
-const SettingsModal = ({ isOpen, onClose, settings, onSaveSettings }) => {
+const SettingsModal = ({ isOpen, onClose, settings, onSaveSettings, onDataRestored }) => {
   const [formData, setFormData] = useState(settings || {});
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  // Cloud Sync & Backup states
+  const [sbUrl, setSbUrl] = useState('');
+  const [sbKey, setSbKey] = useState('');
+  const [cloudStatus, setCloudStatus] = useState(null); // { type: 'success' | 'error', text: string }
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     if (settings) {
       setFormData(settings);
     }
+    if (isOpen) {
+      const cfg = getSupabaseConfig();
+      setSbUrl(cfg.url || '');
+      setSbKey(cfg.key || '');
+      setCloudStatus(null);
+    }
   }, [settings, isOpen]);
 
   if (!isOpen) return null;
+
+  const isCloudConfigured = Boolean(sbUrl.trim() && sbKey.trim());
+
+  const handleConnectCloud = async () => {
+    setIsSyncingCloud(true);
+    setCloudStatus(null);
+    try {
+      const res = await testAndSaveSupabaseConfig(sbUrl, sbKey);
+      if (res.connected) {
+        setCloudStatus({
+          type: 'success',
+          text: `Terhubung ke Supabase Cloud! ${res.invoices.length} invoice berhasil disinkronkan secara permanen.`,
+        });
+        if (onDataRestored) onDataRestored(res.invoices);
+      } else {
+        setCloudStatus({
+          type: 'success',
+          text: 'Konfigurasi cloud dikosongkan. Kembali ke mode Browser Lokal.',
+        });
+      }
+    } catch (err) {
+      setCloudStatus({
+        type: 'error',
+        text: err.message || 'Gagal terhubung ke Supabase.',
+      });
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  };
+
+  const handleDownloadBackup = () => {
+    const payload = exportBackupPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `photobo-backup-${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setCloudStatus({
+      type: 'success',
+      text: `Backup (${payload.invoices.length} invoice) berhasil diunduh.`,
+    });
+  };
+
+  const handleImportBackup = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await importBackupPayload(parsed);
+      setFormData(res.settings);
+      if (onSaveSettings) onSaveSettings(res.settings);
+      if (onDataRestored) onDataRestored(res.invoices);
+      setCloudStatus({
+        type: 'success',
+        text: `Berhasil memulihkan ${res.invoices.length} invoice & pengaturan dari file backup!`,
+      });
+    } catch (err) {
+      setCloudStatus({
+        type: 'error',
+        text: err.message || 'Gagal membaca file backup JSON.',
+      });
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -450,6 +544,101 @@ const SettingsModal = ({ isOpen, onClose, settings, onSaveSettings }) => {
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Cloud Database & Backup Permanen */}
+          <div className="space-y-3 bg-stone-950/60 border border-stone-800 rounded-2xl p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 pb-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-amber-400">
+                <Cloud className="w-4 h-4" />
+                <span>Penyimpanan Permanen (Cloud & Backup)</span>
+              </div>
+              {isCloudConfigured ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-700/50 px-2.5 py-0.5 rounded-full">
+                  <Cloud className="w-3 h-3" /> Cloud Aktif
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-700/50 px-2.5 py-0.5 rounded-full">
+                  <CloudOff className="w-3 h-3" /> Mode Browser Lokal
+                </span>
+              )}
+            </div>
+
+            <p className="text-[11px] text-stone-400 leading-relaxed">
+              Tanpa koneksi Cloud (Supabase), invoice baru & Pohon Link hanya tersimpan di browser perangkat saat ini dan tidak terbaca dari HP/perangkat lain. Hubungkan Supabase (gratis) agar seluruh data tersimpan permanen lintas perangkat dan bisa diakses tamu event.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-stone-400 mb-1">Supabase Project URL</label>
+                <input
+                  type="text"
+                  value={sbUrl}
+                  onChange={(e) => setSbUrl(e.target.value)}
+                  placeholder="https://xxxx.supabase.co"
+                  className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-200 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-stone-400 mb-1">Supabase Anon Public Key</label>
+                <input
+                  type="password"
+                  value={sbKey}
+                  onChange={(e) => setSbKey(e.target.value)}
+                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+                  className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-200 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleConnectCloud}
+                disabled={isSyncingCloud}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingCloud ? 'animate-spin' : ''}`} />
+                <span>{isSyncingCloud ? 'Menyinkronkan...' : 'Hubungkan & Sinkronkan Cloud'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadBackup}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold rounded-xl border border-stone-700 transition"
+              >
+                <Download className="w-3.5 h-3.5 text-amber-400" />
+                <span>Download Backup (.json)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold rounded-xl border border-stone-700 transition"
+              >
+                <Upload className="w-3.5 h-3.5 text-amber-400" />
+                <span>Restore Backup</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportBackup}
+                className="hidden"
+              />
+            </div>
+
+            {cloudStatus && (
+              <div
+                className={`text-xs px-3 py-2 rounded-xl border ${
+                  cloudStatus.type === 'success'
+                    ? 'bg-emerald-950/60 border-emerald-700/50 text-emerald-300'
+                    : 'bg-red-950/60 border-red-700/50 text-red-300'
+                }`}
+              >
+                {cloudStatus.text}
+              </div>
+            )}
           </div>
 
           {/* Submit */}
