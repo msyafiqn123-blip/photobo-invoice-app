@@ -139,9 +139,20 @@ const createEmptyInvoice = (seq = '08', currentPackages = PACKAGE_OPTIONS) => {
   };
 };
 
+const getInvoiceSnapshot = (inv) => {
+  if (!inv) return '';
+  try {
+    const { updatedAt, createdAt, ...rest } = inv;
+    return JSON.stringify(rest);
+  } catch (_) {
+    return '';
+  }
+};
+
 function App() {
   const [invoices, setInvoices] = useState(() => INITIAL_SAMPLE_INVOICES);
   const [activeInvoice, setActiveInvoice] = useState(() => INITIAL_SAMPLE_INVOICES[0] || createEmptyInvoice());
+  const lastSavedSnapshotRef = useRef(getInvoiceSnapshot(INITIAL_SAMPLE_INVOICES[0]));
   const [settings, setSettings] = useState(loadSettings());
   
   // Navigation tabs: 'FORM' | 'PREVIEW' | 'LIST'
@@ -275,9 +286,12 @@ function App() {
         const matched = savedActiveId
           ? loaded.find((inv) => inv.id === savedActiveId || inv.invoiceCode === savedActiveId)
           : null;
-        setActiveInvoice(matched || loaded[0]);
+        const chosen = matched || loaded[0];
+        lastSavedSnapshotRef.current = getInvoiceSnapshot(chosen);
+        setActiveInvoice(chosen);
       } else {
         const empty = createEmptyInvoice();
+        lastSavedSnapshotRef.current = getInvoiceSnapshot(empty);
         setActiveInvoice(empty);
       }
     };
@@ -313,6 +327,7 @@ function App() {
 
       saveInvoice(newInv).then((updatedList) => {
         setInvoices(updatedList);
+        lastSavedSnapshotRef.current = getInvoiceSnapshot(newInv);
         setActiveInvoice(newInv);
         setDesktopTab('EDITOR');
         setMobileTab('FORM');
@@ -326,22 +341,32 @@ function App() {
     }
   }, [isAuthenticated, pendingOrderData, invoices, settings]);
 
-  // Auto-save active invoice to storage whenever it changes (debounced 600ms)
+  // Auto-save active invoice to storage ONLY when user actually made a real edit
   useEffect(() => {
     if (!activeInvoice || !activeInvoice.id) return;
+    const currentSnapshot = getInvoiceSnapshot(activeInvoice);
+    if (!currentSnapshot || currentSnapshot === lastSavedSnapshotRef.current) return;
+
     const hasName = Boolean(activeInvoice.client?.name?.trim());
     const alreadyExists = invoices.some((inv) => inv.id === activeInvoice.id);
     if (!hasName && !alreadyExists) return;
 
     const timer = setTimeout(() => {
+      lastSavedSnapshotRef.current = currentSnapshot;
       saveInvoice(activeInvoice).then((updatedList) => {
         if (Array.isArray(updatedList) && updatedList.length > 0) {
           setInvoices(updatedList);
         }
       }).catch(() => {});
-    }, 600);
+    }, 800);
     return () => clearTimeout(timer);
   }, [activeInvoice]);
+
+  const selectInvoiceSafe = (inv) => {
+    if (!inv) return;
+    lastSavedSnapshotRef.current = getInvoiceSnapshot(inv);
+    setActiveInvoice(inv);
+  };
 
   const showToast = (message) => {
     setNotification(message);
@@ -352,6 +377,7 @@ function App() {
     if (!activeInvoice) return;
     setIsSaving(true);
     try {
+      lastSavedSnapshotRef.current = getInvoiceSnapshot(activeInvoice);
       const updatedList = await saveInvoice(activeInvoice);
       setInvoices(updatedList);
       showToast('Invoice tersimpan dengan nomor: ' + activeInvoice.invoiceCode);
@@ -373,6 +399,7 @@ function App() {
     });
     const nextSeq = String(maxSeq + 1).padStart(2, '0');
     const newInv = createEmptyInvoice(nextSeq, settings?.packages);
+    lastSavedSnapshotRef.current = getInvoiceSnapshot(newInv);
     setActiveInvoice(newInv);
     setDesktopTab('EDITOR');
     setMobileTab('FORM');
@@ -621,13 +648,13 @@ function App() {
               invoices={invoices}
               activeInvoiceId={activeInvoice?.id}
               onSelectInvoice={(inv) => {
-                setActiveInvoice(inv);
+                selectInvoiceSafe(inv);
                 setDesktopTab('EDITOR');
               }}
               onNewInvoice={handleNewInvoice}
               onDeleteInvoice={handleDeleteInvoice}
               onShareWhatsApp={(inv) => {
-                setActiveInvoice(inv);
+                selectInvoiceSafe(inv);
                 setIsWhatsAppOpen(true);
               }}
               onDownloadPdf={handleDownloadPdf}
@@ -797,13 +824,13 @@ function App() {
                 invoices={invoices}
                 activeInvoiceId={activeInvoice?.id}
                 onSelectInvoice={(inv) => {
-                  setActiveInvoice(inv);
+                  selectInvoiceSafe(inv);
                   setMobileTab('FORM');
                 }}
                 onNewInvoice={handleNewInvoice}
                 onDeleteInvoice={handleDeleteInvoice}
                 onShareWhatsApp={(inv) => {
-                  setActiveInvoice(inv);
+                  selectInvoiceSafe(inv);
                   setIsWhatsAppOpen(true);
                 }}
                 onDownloadPdf={handleDownloadPdf}
@@ -870,7 +897,7 @@ function App() {
           if (Array.isArray(restoredInvoices) && restoredInvoices.length > 0) {
             setInvoices(restoredInvoices);
             const matched = restoredInvoices.find((i) => i.id === activeInvoice?.id);
-            setActiveInvoice(matched || restoredInvoices[0]);
+            selectInvoiceSafe(matched || restoredInvoices[0]);
             showToast(`Data disinkronkan (${restoredInvoices.length} invoice aktif)!`);
           }
         }}
@@ -896,6 +923,7 @@ function App() {
             activeInvoice &&
             (activeInvoice.id === target.id || activeInvoice.invoiceCode === target.invoiceCode)
           ) {
+            lastSavedSnapshotRef.current = getInvoiceSnapshot(updatedInvoice);
             setActiveInvoice(updatedInvoice);
           }
           saveInvoice(updatedInvoice).then((updatedList) => {

@@ -859,7 +859,8 @@ export const loadInvoices = async () => {
           return localInvoices;
         }
 
-        // Merge remote & local by ID, keeping whichever has newer updatedAt
+        // Supabase Cloud is the authoritative source of truth for existing IDs.
+        // Only push truly unsynced local-only invoices (not present in remoteData).
         const mapById = new Map();
         remoteData.forEach((r) => {
           if (r && r.id) mapById.set(r.id, r);
@@ -868,17 +869,8 @@ export const loadInvoices = async () => {
         const missingInRemote = [];
         localInvoices.forEach((l) => {
           if (!l || !l.id) return;
-          const existing = mapById.get(l.id);
-          if (!existing) {
-            // Do not duplicate Nova/Yogi if already present under another ID
+          if (!mapById.has(l.id)) {
             if (!(isNovaYogi(l) && remoteData.some(isNovaYogi))) {
-              mapById.set(l.id, l);
-              missingInRemote.push(toSupabaseInvoicePayload(l));
-            }
-          } else {
-            const localTime = new Date(l.updatedAt || l.createdAt || 0).getTime();
-            const remoteTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
-            if (localTime > remoteTime) {
               mapById.set(l.id, l);
               missingInRemote.push(toSupabaseInvoicePayload(l));
             }
